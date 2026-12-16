@@ -2,6 +2,9 @@ import { useState, useEffect, useRef } from "react";
 import Lifts from "./Lifts.jsx";
 
 const STORAGE_KEY = "fitness-log-entries";
+const GARMIN_KEY_STORAGE = "garmin-sync-key";
+const GARMIN_LAST_SYNC = "garmin-last-sync";
+const GARMIN_AUTO_SYNC_MS = 30 * 60 * 1000;
 const SHEETS_URL = "https://script.google.com/macros/s/AKfycbzCVLiS6ozrmMZS0kn_2o7l-C-osS7iWOZCb_rm1Xccv-JzHVIz6Zih2gx8KWsfQmX5mA/exec";
 const TARGETS = { calories: 2300, protein: 160, carbs: 245, fat: 75, steps: 10000, sleep: 7.5 };
 const DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
@@ -324,6 +327,59 @@ export default function App() {
     }).catch(() => {});
   }
 
+  const [garminStatus, setGarminStatus] = useState("");
+  const [garminBusy, setGarminBusy] = useState(false);
+
+  // Pull steps, sleep and resting HR for yesterday and today from /api/garmin.
+  async function syncGarmin(manual) {
+    if (garminBusy) return;
+    let key = null;
+    try { key = localStorage.getItem(GARMIN_KEY_STORAGE); } catch {}
+    if (!key && manual) {
+      key = (window.prompt("Enter your Garmin sync key (the SYNC_KEY you set in Vercel):") || "").trim();
+      if (key) try { localStorage.setItem(GARMIN_KEY_STORAGE, key); } catch {}
+    }
+    if (!key) return;
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    const yesterday = `${y.getFullYear()}-${String(y.getMonth()+1).padStart(2,'0')}-${String(y.getDate()).padStart(2,'0')}`;
+    setGarminBusy(true);
+    setGarminStatus("Syncing Garmin…");
+    try {
+      const res = await fetch(`/api/garmin?dates=${yesterday},${todayKey()}`, { headers: { "x-sync-key": key } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401 && data.error === "Wrong sync key.") try { localStorage.removeItem(GARMIN_KEY_STORAGE); } catch {}
+        setGarminStatus(data.error || `Garmin sync failed (${res.status})`);
+        return;
+      }
+      const days = data.days || {};
+      setEntries(prev => {
+        const updated = { ...prev };
+        for (const [dateKey, d] of Object.entries(days)) {
+          const fromGarmin = Object.fromEntries(Object.entries(d || {}).filter(([, v]) => v != null));
+          if (!Object.keys(fromGarmin).length) continue;
+          updated[dateKey] = { ...(prev[dateKey] || {}), ...fromGarmin };
+          syncToSheets(dateKey, updated[dateKey]);
+        }
+        return updated;
+      });
+      try { localStorage.setItem(GARMIN_LAST_SYNC, String(Date.now())); } catch {}
+      const t = new Date();
+      setGarminStatus(`Garmin synced ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`);
+    } catch {
+      setGarminStatus("Couldn't reach the Garmin sync. Check your connection.");
+    } finally {
+      setGarminBusy(false);
+    }
+  }
+
+  // Sync automatically on open if a key is saved and the last sync was a while ago.
+  useEffect(() => {
+    let last = 0;
+    try { last = Number(localStorage.getItem(GARMIN_LAST_SYNC)) || 0; } catch {}
+    if (Date.now() - last > GARMIN_AUTO_SYNC_MS) syncGarmin(false);
+  }, []);
+
   function handleAddLift(dateKey, lift) {
     setEntries(prev => {
       const day = prev[dateKey] || {};
@@ -511,6 +567,13 @@ setEntries(prev => ({
           <div>
             <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: "-0.02em" }}>FINTRACK</div>
             <div style={{ fontSize: 11, color: "#4a5568", fontWeight: 600 }}>{formatDate(todayKey())}</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+              <button onClick={() => syncGarmin(true)} disabled={garminBusy} style={{
+                background: "#1a2035", border: "1px solid #2a3450", borderRadius: 12, padding: "2px 8px",
+                color: "#60a5fa", fontSize: 10, fontWeight: 700, cursor: "pointer", letterSpacing: "0.04em", opacity: garminBusy ? 0.5 : 1
+              }}>⟳ GARMIN</button>
+              {garminStatus && <span style={{ fontSize: 10, color: "#6b7a99", maxWidth: 190, lineHeight: 1.2 }}>{garminStatus}</span>}
+            </div>
           </div>
           {avgWeight && (
             <div style={{ textAlign: "right" }}>
