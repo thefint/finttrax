@@ -1,8 +1,11 @@
 """Garmin Connect sync for Fintrack (personal use).
 
-GET /api/garmin?dates=YYYY-MM-DD,YYYY-MM-DD   (header: x-sync-key: <SYNC_KEY>)
+GET /api/garmin?dates=YYYY-MM-DD,YYYY-MM-DD[&activitiesFrom=YYYY-MM-DD]   (header: x-sync-key: <SYNC_KEY>)
 -> {"days": {"YYYY-MM-DD": {"steps": int|null, "sleep": float|null,
-                             "sleepScore": int|null, "restingHR": int|null}}}
+                             "sleepScore": int|null, "restingHR": int|null}},
+    "activities": {"YYYY-MM-DD": [{id, name, type, start, durationMin, distanceKm,
+                                   avgSpeed, avgHR, maxHR, calories}]},   # only with activitiesFrom
+    "activitiesFrom": "YYYY-MM-DD", "activitiesTo": "YYYY-MM-DD"}
 
 Vercel environment variables:
   GARMIN_EMAIL, GARMIN_PASSWORD  Garmin Connect login (two-step verification must be off)
@@ -16,6 +19,7 @@ import hmac
 import json
 import os
 import re
+from datetime import date
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
@@ -32,6 +36,7 @@ _client = None
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_DAYS = 7
+MAX_ACTIVITY_DAYS = 14
 
 
 class SyncError(Exception):
@@ -98,16 +103,54 @@ def _day(client, date):
     return out
 
 
-def sync(dates):
+def _activity(a):
+    start = a.get("startTimeLocal") or ""
+    dist = _num(a.get("distance"))
+    dur = _num(a.get("duration")) or _num(a.get("elapsedDuration"))
+    rnd = lambda v: round(v) if v is not None else None
+    return start[:10], {
+        "id": a.get("activityId"),
+        "name": a.get("activityName") or "",
+        "type": ((a.get("activityType") or {}).get("typeKey")) or "other",
+        "start": start[11:16],
+        "durationMin": round(dur / 60, 1) if dur else None,
+        "distanceKm": round(dist / 1000, 2) if dist else None,
+        "avgSpeed": _num(a.get("averageSpeed")),  # metres per second
+        "avgHR": rnd(_num(a.get("averageHR"))),
+        "maxHR": rnd(_num(a.get("maxHR"))),
+        "calories": rnd(_num(a.get("calories"))),
+    }
+
+
+def _activities(client, start, end):
+    out = {}
+    for a in client.get_activities_by_date(start, end, sortorder="asc") or []:
+        day, act = _activity(a)
+        if DATE_RE.match(day):
+            out.setdefault(day, []).append(act)
+    return out
+
+
+def _fetch(client, dates, activities_from):
+    result = {"days": {d: _day(client, d) for d in dates}}
+    if activities_from:
+        to = max(dates)
+        result["activities"] = _activities(client, activities_from, to)
+        result["activitiesFrom"] = activities_from
+        result["activitiesTo"] = to
+    return result
+
+
+def sync(dates, activities_from=None):
     global _client
     client = _get_client()
     try:
-        return {d: _day(client, d) for d in dates}
+        return _fetch(client, dates, activities_from)
     except GarminConnectAuthenticationError:
         # Session expired on a warm instance: log in again once.
         _client = None
         client = _get_client()
-        return {d: _day(client, d) for d in dates}
+        return _fetch(client, dates, activities_from)
     except GarminConnectTooManyRequestsError:
         raise SyncError(429, "Garmin is rate-limiting requests. Try again later.")
     except GarminConnectConnectionError:
@@ -127,8 +170,17 @@ def handle(query, headers):
     if not dates or len(dates) > MAX_DAYS or not all(DATE_RE.match(d) for d in dates):
         return 400, {"error": f"Pass 1-{MAX_DAYS} dates as ?dates=YYYY-MM-DD,YYYY-MM-DD"}
 
+    activities_from = query.get("activitiesFrom", [""])[0] or None
+    if activities_from:
+        try:
+            span = (date.fromisoformat(max(dates)) - date.fromisoformat(activities_from)).days
+        except ValueError:
+            span = -1
+        if not DATE_RE.match(activities_from) or not 0 <= span < MAX_ACTIVITY_DAYS:
+            return 400, {"error": f"activitiesFrom must be a date up to {MAX_ACTIVITY_DAYS - 1} days before the last date"}
+
     try:
-        return 200, {"days": sync(dates)}
+        return 200, sync(dates, activities_from)
     except SyncError as e:
         return e.status, {"error": e.message}
     except Exception as e:  # never leak details that might include credentials

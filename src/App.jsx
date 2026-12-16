@@ -123,6 +123,40 @@ function Bar({ value, target, color, label }) {
   );
 }
 
+const CARDIO_TYPES = {
+  running: "Run", treadmill_running: "Treadmill run", trail_running: "Trail run", track_running: "Track run",
+  cycling: "Ride", indoor_cycling: "Bike", road_biking: "Ride", mountain_biking: "MTB", virtual_ride: "Virtual ride",
+  indoor_rowing: "Row", rowing: "Row", walking: "Walk", hiking: "Hike",
+  lap_swimming: "Swim", open_water_swimming: "Swim", swimming: "Swim",
+  elliptical: "Elliptical", stair_climbing: "Stairs", hiit: "HIIT", strength_training: "Strength",
+  cardio: "Cardio", indoor_cardio: "Cardio", fitness_equipment: "Gym",
+};
+
+function cardioName(a) {
+  return CARDIO_TYPES[a.type] || (a.type || "Workout").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+}
+
+function cardioPace(a) {
+  const v = a.avgSpeed;
+  if (!v || v <= 0) return null;
+  const mmss = secs => `${Math.floor(secs / 60)}:${String(Math.round(secs % 60)).padStart(2, "0")}`;
+  if (/running|walking|hiking/.test(a.type)) return `${mmss(1000 / v)}/km`;
+  if (/rowing/.test(a.type)) return `${mmss(500 / v)}/500m`;
+  if (/swimming/.test(a.type)) return `${mmss(100 / v)}/100m`;
+  if (/cycling|biking|ride/.test(a.type)) return `${(v * 3.6).toFixed(1)} km/h`;
+  return null;
+}
+
+// e.g. "Run 5.21 km · 26 min · 5:02/km · 152 bpm"
+function cardioSummary(a) {
+  return [
+    `${cardioName(a)}${a.distanceKm ? ` ${a.distanceKm} km` : ""}`,
+    a.durationMin ? `${Math.round(a.durationMin)} min` : null,
+    cardioPace(a),
+    a.avgHR ? `${a.avgHR} bpm` : null,
+  ].filter(Boolean).join(" · ");
+}
+
 function WeightSparkline({ entries }) {
   const recent = Object.entries(entries).sort(([a],[b]) => a.localeCompare(b)).slice(-14).filter(([,e]) => e.weight);
   if (recent.length < 2) return null;
@@ -284,13 +318,14 @@ export default function App() {
   function todayLiftsText() {
     const e = entries[todayKey()] || {};
     const lifts = e.lifts?.length ? e.lifts.map(l => `${l.exercise} ${l.sets > 1 ? l.sets + "x" : ""}${l.reps} @ ${l.weight}kg`).join("; ") : "no lifts";
-    return `${lifts}${e.training ? `; training: ${e.training}` : ""}`;
+    const cardio = e.cardio?.length ? `; Garmin workouts: ${e.cardio.map(cardioSummary).join(" | ")}` : "";
+    return `${lifts}${e.training ? `; training: ${e.training}` : ""}${cardio}`;
   }
 
   function buildContext() {
     const recent = Object.entries(entries)
       .sort(([a],[b]) => b.localeCompare(a)).slice(0, 14)
-      .map(([k,e]) => `${formatDate(k)}: weight=${e.weight||"?"}kg, cals=${e.calories||"?"}, protein=${e.protein||"?"}g, carbs=${e.carbs||"?"}g, fat=${e.fat||"?"}g, steps=${e.steps||"?"}, sleep=${e.sleep||"?"}hrs, training=${e.training||"rest"}${e.lifts?.length ? ", lifts="+e.lifts.map(l=>`${l.exercise} ${l.weight}kg x${l.reps}`).join("|") : ""}`);
+      .map(([k,e]) => `${formatDate(k)}: weight=${e.weight||"?"}kg, cals=${e.calories||"?"}, protein=${e.protein||"?"}g, carbs=${e.carbs||"?"}g, fat=${e.fat||"?"}g, steps=${e.steps||"?"}, sleep=${e.sleep||"?"}hrs, training=${e.training||"rest"}${e.lifts?.length ? ", lifts="+e.lifts.map(l=>`${l.exercise} ${l.weight}kg x${l.reps}`).join("|") : ""}${e.cardio?.length ? ", garmin="+e.cardio.map(cardioSummary).join("|") : ""}${e.restingHR ? `, restingHR=${e.restingHR}` : ""}`);
     return recent.length ? recent.join("\n") : "No previous entries yet.";
   }
 
@@ -342,10 +377,12 @@ export default function App() {
     if (!key) return;
     const y = new Date(); y.setDate(y.getDate() - 1);
     const yesterday = `${y.getFullYear()}-${String(y.getMonth()+1).padStart(2,'0')}-${String(y.getDate()).padStart(2,'0')}`;
+    const wk = new Date(); wk.setDate(wk.getDate() - 6);
+    const weekAgo = `${wk.getFullYear()}-${String(wk.getMonth()+1).padStart(2,'0')}-${String(wk.getDate()).padStart(2,'0')}`;
     setGarminBusy(true);
     setGarminStatus("Syncing Garmin…");
     try {
-      const res = await fetch(`/api/garmin?dates=${yesterday},${todayKey()}`, { headers: { "x-sync-key": key } });
+      const res = await fetch(`/api/garmin?dates=${yesterday},${todayKey()}&activitiesFrom=${weekAgo}`, { headers: { "x-sync-key": key } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 401 && data.error === "Wrong sync key.") try { localStorage.removeItem(GARMIN_KEY_STORAGE); } catch {}
@@ -360,6 +397,17 @@ export default function App() {
           if (!Object.keys(fromGarmin).length) continue;
           updated[dateKey] = { ...(prev[dateKey] || {}), ...fromGarmin };
           syncToSheets(dateKey, updated[dateKey]);
+        }
+        // Garmin is the source of truth for workouts in the synced range: replace each day's list
+        if (data.activitiesFrom && data.activitiesTo) {
+          const acts = data.activities || {};
+          for (let d = new Date(data.activitiesFrom + "T12:00:00"); ; d.setDate(d.getDate() + 1)) {
+            const k = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            if (k > data.activitiesTo) break;
+            const list = acts[k] || [];
+            if (list.length) updated[k] = { ...(updated[k] || {}), cardio: list };
+            else if (updated[k]?.cardio) { const { cardio, ...rest } = updated[k]; updated[k] = rest; }
+          }
         }
         return updated;
       });
@@ -539,9 +587,9 @@ setEntries(prev => ({
   }
 
   function exportCSV() {
-    const rows = [["Date","Weight","Calories","Protein","Carbs","Fat","Steps","Sleep","Training","Lifts"]];
+    const rows = [["Date","Weight","Calories","Protein","Carbs","Fat","Steps","Sleep","Training","Lifts","Garmin workouts"]];
     Object.entries(entries).sort(([a],[b]) => a.localeCompare(b)).forEach(([key,e]) => {
-      rows.push([key, e.weight??"", e.calories??"", e.protein??"", e.carbs??"", e.fat??"", e.steps??"", e.sleep??"", e.training??"", e.lifts ? e.lifts.map(l=>`${l.exercise} ${l.weight}kg x${l.reps}`).join("; ") : ""]);
+      rows.push([key, e.weight??"", e.calories??"", e.protein??"", e.carbs??"", e.fat??"", e.steps??"", e.sleep??"", e.training??"", e.lifts ? e.lifts.map(l=>`${l.exercise} ${l.weight}kg x${l.reps}`).join("; ") : "", e.cardio ? e.cardio.map(cardioSummary).join("; ") : ""]);
     });
     const csv = rows.map(r => r.map(c => `"${c}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -706,6 +754,15 @@ setEntries(prev => ({
               </div>
               {entry?.training && (
                 <div style={{ fontSize: 11, color: "#6b7a99", marginBottom: 6, fontStyle: "italic", lineHeight: 1.4 }}>{entry.training}</div>
+              )}
+              {entry?.cardio?.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 6 }}>
+                  {entry.cardio.map(a => (
+                    <div key={a.id ?? a.start} style={{ fontSize: 11, background: "#14213a", color: "#60a5fa", padding: "3px 8px", borderRadius: 8, lineHeight: 1.4 }}>
+                      <span style={{ color: "#4a5568", fontWeight: 700, marginRight: 6 }}>GARMIN {a.start}</span>{cardioSummary(a)}
+                    </div>
+                  ))}
+                </div>
               )}
               {entry?.lifts?.length > 0 && (
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
