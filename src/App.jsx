@@ -615,7 +615,9 @@ setEntries(prev => ({
   const allWeights = Object.entries(entries).filter(([, e]) => e?.weight > 0).sort(([a], [b]) => a.localeCompare(b));
   const latestWeight = allWeights.length ? allWeights[allWeights.length - 1] : null;
   const weightChange = allWeights.length > 1 ? latestWeight[1].weight - allWeights[0][1].weight : null;
-  const sleepText = v => { if (v == null) return "—"; const h = Math.floor(v), m = Math.round((v - h) * 60); return m ? `${h}h ${String(m).padStart(2, "0")}` : `${h}h`; };
+  const workouts = (todayEntry.cardio || []).length;
+  const burned = Math.round((todayEntry.cardio || []).reduce((t, a) => t + (Number(a.calories) || 0), 0));
+  const trained = !!(todayEntry.training || todayEntry.lifts?.length);
   const garminOk = garminStatus.startsWith("Garmin synced");
   const garminChip = garminBusy ? "Syncing…" : garminOk ? `Garmin ${garminStatus.slice(-5)}` : "Sync Garmin";
   const garminProblem = garminStatus && !garminOk && !garminBusy ? garminStatus : "";
@@ -722,9 +724,11 @@ setEntries(prev => ({
               </div>
             </div>
             <div style={{ ...card, borderRadius: 16, padding: 12 }}>
-              <div style={{ fontSize: 11, color: T.muted, fontWeight: 600 }}>Sleep</div>
-              <div style={{ ...num, fontSize: 26, fontWeight: 700, marginTop: 2 }}>{sleepText(todayEntry.sleep)}</div>
-              <div style={{ fontSize: 11, color: T.muted, marginTop: 4 }}>{todayEntry.sleepScore ? `Score ${todayEntry.sleepScore}` : todayEntry.restingHR ? `RHR ${todayEntry.restingHR}` : `Goal ${TARGETS.sleep}h`}</div>
+              <div style={{ fontSize: 11, color: T.muted, fontWeight: 600 }}>Burned</div>
+              <div style={{ ...num, fontSize: 26, fontWeight: 700, marginTop: 2 }}>{burned ? burned.toLocaleString() : "—"}</div>
+              <div style={{ fontSize: 11, color: workouts || trained ? T.good : T.muted, marginTop: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {workouts ? `${workouts} workout${workouts > 1 ? "s" : ""} ✓` : trained ? "Trained ✓" : "No workout yet"}
+              </div>
             </div>
             <div style={{ ...card, borderRadius: 16, padding: 12 }}>
               <div style={{ fontSize: 11, color: T.muted, fontWeight: 600 }}>Weight</div>
