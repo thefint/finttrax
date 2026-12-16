@@ -28,6 +28,41 @@ const shortDate = k => { const d = fromKey(k); return `${d.getDate()} ${MONTHS[d
 const fmtKg = w => String(Math.round(w * 10) / 10);
 const e1rm = (w, r) => (r <= 1 ? w : w * (1 + r / 30)); // Epley
 
+// For suggestions: Epley with each extra set counting as half a rep of extra effort,
+// so 3x10 and 3x4 are compared like for like. Same formula both ways.
+const effReps = (reps, sets) => reps + Math.min(Math.max(sets, 1) - 1, 4) * 0.5;
+const workingMax = (w, reps, sets) => w * (1 + effReps(reps, sets) / 30);
+const weightFor = (max, reps, sets) => Math.round(max / (1 + effReps(reps, sets) / 30) / 2.5) * 2.5;
+
+function agoText(fromKeyStr, toKeyStr) {
+  const days = Math.round((fromKey(toKeyStr) - fromKey(fromKeyStr)) / 864e5);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 14) return `${days} days ago`;
+  if (days < 60) return `${Math.round(days / 7)} weeks ago`;
+  return `${Math.round(days / 30)} months ago`;
+}
+const scheme = r => `${r.sets > 1 ? `${r.sets}×` : ""}${r.reps} @ ${fmtKg(r.weight)} kg`;
+
+// Last session of a lift before `date`, plus a suggested weight for the planned reps/sets.
+function liftHelp(list, date, reps, sets) {
+  if (!list?.length) return null;
+  const before = list.filter(r => r.date < date);
+  const pool = before.length ? before : list.filter(r => r.date === date);
+  if (!pool.length) return null;
+  const lastDate = pool.reduce((m, r) => (r.date > m ? r.date : m), "");
+  const lastSession = pool.filter(r => r.date === lastDate).sort((a, b) => a.idx - b.idx);
+  // Base the suggestion on the strongest set from the 6 weeks up to that session
+  const cutoff = fromKey(lastDate); cutoff.setDate(cutoff.getDate() - 42);
+  const recent = pool.filter(r => fromKey(r.date) >= cutoff);
+  const basis = recent.reduce((b, r) => (!b || workingMax(r.weight, r.reps, r.sets) > workingMax(b.weight, b.reps, b.sets) ? r : b), null);
+  const max = workingMax(basis.weight, basis.reps, basis.sets);
+  const ok = reps > 0 && sets > 0;
+  const suggested = ok ? weightFor(max, reps, sets) : null;
+  const sameScheme = ok && basis.reps === reps && basis.sets === sets;
+  return { lastDate, lastSession, basis, max, suggested, sameScheme };
+}
+
 function weekStart(key) {
   const d = fromKey(key);
   d.setDate(d.getDate() - (d.getDay() + 6) % 7);
@@ -213,6 +248,10 @@ export default function Lifts({ entries, onAddLift, onDeleteLift }) {
 
   function set(field, v) { setForm(f => ({ ...f, [field]: v })); }
 
+  const chosenName = (form.choice === OTHER ? form.custom : form.choice).trim().replace(/\s+/g, " ");
+  const planReps = parseInt(form.reps, 10), planSets = parseInt(form.sets, 10) || 1;
+  const help = chosenName ? liftHelp(byLift.get(chosenName.toLowerCase()), form.date, planReps, planSets) : null;
+
   function submit(e) {
     e.preventDefault();
     const raw = (form.choice === OTHER ? form.custom : form.choice).trim().replace(/\s+/g, " ");
@@ -282,6 +321,45 @@ export default function Lifts({ entries, onAddLift, onDeleteLift }) {
               placeholder="Lift name" autoFocus style={{ ...inputStyle, marginTop: 8 }} />
           )}
         </div>
+        {chosenName && (
+          <div style={{ background: C.input, border: `1px solid ${C.inputLine}`, borderRadius: 8, padding: "10px 12px", marginBottom: 10, fontSize: 12, lineHeight: 1.5 }}>
+            {!help ? (
+              <div style={{ color: C.muted }}>First time logging {chosenName}. No history to compare yet.</div>
+            ) : (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                  <span style={label}>Last time</span>
+                  <span style={{ color: C.muted }}>{DAY_NAMES[fromKey(help.lastDate).getDay()]} {shortDate(help.lastDate)} · {agoText(help.lastDate, form.date || todayKey)}</span>
+                </div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 8 }}>
+                  {help.lastSession.map(scheme).join("  ·  ")}
+                </div>
+                {help.suggested > 0 && (
+                  <>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                      <div>
+                        <div style={label}>Suggested for {planSets > 1 ? `${planSets}×` : ""}{planReps}</div>
+                        <div style={{ fontSize: 18, fontWeight: 800, color: C.accent }}>
+                          {fmtKg(help.sameScheme ? help.basis.weight + 2.5 : help.suggested)} kg
+                        </div>
+                      </div>
+                      <button type="button" onClick={() => set("weight", String(help.sameScheme ? help.basis.weight + 2.5 : help.suggested))}
+                        style={{ padding: "6px 12px", background: C.accentSoft, border: `1px solid ${C.accent}`, borderRadius: 8, color: C.accent, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                        Use
+                      </button>
+                    </div>
+                    <div style={{ color: C.dim, fontSize: 11, marginTop: 2 }}>
+                      {help.sameScheme
+                        ? `Same sets and reps as ${scheme(help.basis)} on ${shortDate(help.basis.date)}, plus 2.5 kg to progress.`
+                        : `Worked out from ${scheme(help.basis)} on ${shortDate(help.basis.date)} (est. 1RM ${fmtKg(Math.round(e1rm(help.basis.weight, help.basis.reps) * 2) / 2)} kg).`}
+                      {(planReps > 12 || help.basis.reps > 12) && " Less accurate above 12 reps."}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
         <div style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr 0.8fr", gap: 8, marginBottom: 10 }}>
           <div>
             <div style={{ ...label, marginBottom: 4 }}>Weight kg</div>
