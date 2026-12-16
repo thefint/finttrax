@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { T, num } from "./theme.js";
 
 const COMMON_LIFTS = [
   "Back squat","Front squat","Overhead squat",
@@ -16,9 +17,9 @@ const DAY_NAMES = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const PLATES = [[25,"#ef4444",30],[20,"#3b82f6",30],[15,"#facc15",27],[10,"#22c55e",24],[5,"#e5e7eb",19],[2.5,"#ef4444",15],[1.25,"#9ca3af",12]];
 
 const C = {
-  card: "#111827", line: "#1e2533", input: "#1a2035", inputLine: "#2a3450",
-  text: "#f0f4ff", muted: "#6b7a99", dim: "#4a5568", accent: "#60a5fa", accentSoft: "#16233d",
-  up: "#6ee7b7", down: "#f97316", pr: "#facc15",
+  card: T.card, line: T.line, input: T.inset, inputLine: T.line,
+  text: T.text, muted: T.muted, dim: T.dim, accent: T.accent, accentSoft: T.accentSoft,
+  up: T.good, down: T.warn, pr: T.pr,
 };
 
 const pad = n => String(n).padStart(2, "0");
@@ -130,13 +131,13 @@ function prSet(rows) {
   return ids;
 }
 
-const label = { fontSize: 11, color: C.muted, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" };
-const inputStyle = { width: "100%", background: C.input, border: `1px solid ${C.inputLine}`, borderRadius: 8, padding: "8px 10px", fontSize: 14, color: C.text, outline: "none", boxSizing: "border-box" };
-const sectionTitle = { fontSize: 11, fontWeight: 700, color: C.dim, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 10 };
+const label = { fontSize: 11, color: C.muted, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em" };
+const inputStyle = { width: "100%", height: 46, background: C.input, border: `1px solid ${C.inputLine}`, borderRadius: 12, padding: "0 12px", fontSize: 16, fontFamily: "inherit", colorScheme: "dark", color: C.text, outline: "none", boxSizing: "border-box" };
+const sectionTitle = { fontSize: 15, fontWeight: 700, color: C.text, margin: "4px 0 10px" };
 
 function PlateBar({ weight }) {
   const w = parseFloat(weight);
-  if (!(w >= 20)) return <div style={{ height: 30 }} />;
+  if (!(w >= 20)) return null;
   if (w === 20) return <div style={{ fontSize: 11, color: C.muted, height: 30, display: "flex", alignItems: "center" }}>Empty 20 kg bar</div>;
   const { used, leftover } = platesPerSide(w);
   return (
@@ -279,27 +280,19 @@ export default function Lifts({ entries, onAddLift, onDeleteLift }) {
   const weekKeys = [...weeks.keys()].sort().reverse();
 
   return (
-    <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
+    <div style={{ flex: 1, overflowY: "auto", padding: "16px 20px 20px" }}>
       {/* This week */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14 }}>
-        <div>
-          <div style={label}>Week {isoWeek(todayKey)}</div>
-          <div style={{ fontSize: 16, fontWeight: 800 }}>Strength</div>
-        </div>
-        <div style={{ display: "flex", gap: 18 }}>
-          <div style={{ textAlign: "right" }}>
-            <div style={{ fontSize: 20, fontWeight: 800 }}>{weekRows.length}</div>
-            <div style={{ fontSize: 10, color: C.dim, fontWeight: 600 }}>lifts this week</div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+        {[["Week", isoWeek(todayKey), C.text], ["Lifts this week", weekRows.length, C.text], ["PRs this week", weekPRs, weekPRs ? C.pr : C.text]].map(([l, v, c]) => (
+          <div key={l} style={{ flex: 1, background: C.card, borderRadius: 16, padding: "10px 12px" }}>
+            <div style={{ ...num, fontSize: 24, fontWeight: 700, color: c, lineHeight: 1.1 }}>{v}</div>
+            <div style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>{l}</div>
           </div>
-          <div style={{ textAlign: "right" }}>
-            <div style={{ fontSize: 20, fontWeight: 800, color: weekPRs ? C.pr : C.text }}>{weekPRs}</div>
-            <div style={{ fontSize: 10, color: C.dim, fontWeight: 600 }}>PRs this week</div>
-          </div>
-        </div>
+        ))}
       </div>
 
       {/* Log form */}
-      <form onSubmit={submit} style={{ background: C.card, borderRadius: 12, padding: 14, marginBottom: 16 }}>
+      <form onSubmit={submit} style={{ background: C.card, borderRadius: 20, padding: 16, marginBottom: 16 }}>
         <div style={sectionTitle}>Log a lift</div>
         <div style={{ marginBottom: 10 }}>
           <div style={{ ...label, marginBottom: 4 }}>Lift</div>
@@ -322,7 +315,7 @@ export default function Lifts({ entries, onAddLift, onDeleteLift }) {
           )}
         </div>
         {chosenName && (
-          <div style={{ background: C.input, border: `1px solid ${C.inputLine}`, borderRadius: 8, padding: "10px 12px", marginBottom: 10, fontSize: 12, lineHeight: 1.5 }}>
+          <div style={{ background: C.input, border: `1px solid ${C.inputLine}`, borderRadius: 14, padding: "12px 14px", marginBottom: 10, fontSize: 12, lineHeight: 1.5 }}>
             {!help ? (
               <div style={{ color: C.muted }}>First time logging {chosenName}. No history to compare yet.</div>
             ) : (
@@ -331,7 +324,7 @@ export default function Lifts({ entries, onAddLift, onDeleteLift }) {
                   <span style={label}>Last time</span>
                   <span style={{ color: C.muted }}>{DAY_NAMES[fromKey(help.lastDate).getDay()]} {shortDate(help.lastDate)} · {agoText(help.lastDate, form.date || todayKey)}</span>
                 </div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 8 }}>
+                <div style={{ ...num, fontSize: 20, fontWeight: 700, color: C.text, marginBottom: 8 }}>
                   {help.lastSession.map(scheme).join("  ·  ")}
                 </div>
                 {help.suggested > 0 && (
@@ -339,12 +332,12 @@ export default function Lifts({ entries, onAddLift, onDeleteLift }) {
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                       <div>
                         <div style={label}>Suggested for {planSets > 1 ? `${planSets}×` : ""}{planReps}</div>
-                        <div style={{ fontSize: 18, fontWeight: 800, color: C.accent }}>
+                        <div style={{ ...num, fontSize: 34, fontWeight: 700, color: C.accent, lineHeight: 1.1 }}>
                           {fmtKg(help.sameScheme ? help.basis.weight + 2.5 : help.suggested)} kg
                         </div>
                       </div>
                       <button type="button" onClick={() => set("weight", String(help.sameScheme ? help.basis.weight + 2.5 : help.suggested))}
-                        style={{ padding: "6px 12px", background: C.accentSoft, border: `1px solid ${C.accent}`, borderRadius: 8, color: C.accent, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                        style={{ height: 40, padding: "0 16px", background: C.accentSoft, border: `1px solid ${C.accent}`, borderRadius: 20, color: C.accent, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
                         Use
                       </button>
                     </div>
@@ -374,12 +367,12 @@ export default function Lifts({ entries, onAddLift, onDeleteLift }) {
             <input id="lift-sets" type="number" inputMode="numeric" min="1" value={form.sets} onChange={e => set("sets", e.target.value)} style={inputStyle} />
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "flex-end", marginBottom: 6 }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-end", marginBottom: 8 }}>
           <div style={{ flex: 1 }}>
             <div style={{ ...label, marginBottom: 4 }}>Date</div>
             <input id="lift-date" type="date" value={form.date} max={todayKey} onChange={e => set("date", e.target.value)} style={inputStyle} />
           </div>
-          <button type="submit" style={{ padding: "9px 18px", background: C.accent, border: "none", borderRadius: 8, color: "#fff", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>Log</button>
+          <button type="submit" style={{ height: 46, padding: "0 22px", background: C.accent, border: "none", borderRadius: 12, color: "#fff", fontSize: 15, fontFamily: "inherit", fontWeight: 700, cursor: "pointer" }}>Log</button>
         </div>
         <PlateBar weight={form.weight} />
         {status && <div style={{ fontSize: 12, color: status.startsWith("New") ? C.pr : status.startsWith("Fill") ? C.down : C.up, marginTop: 4 }}>{status}</div>}
@@ -396,20 +389,20 @@ export default function Lifts({ entries, onAddLift, onDeleteLift }) {
           <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4, marginBottom: 12 }}>
             {liftKeys.map(k => (
               <button key={k} onClick={() => setSelected(k)} style={{
-                flexShrink: 0, padding: "5px 12px", borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: "pointer",
-                background: k === sel ? C.accent : C.input, color: k === sel ? "#fff" : C.muted,
-                border: `1px solid ${k === sel ? C.accent : C.inputLine}`,
+                flexShrink: 0, height: 36, padding: "0 14px", borderRadius: 18, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
+                background: k === sel ? C.text : C.card, color: k === sel ? T.bg : C.muted,
+                border: "none",
               }}>{byLift.get(k)[0].name}</button>
             ))}
           </div>
 
           {/* Selected lift progress */}
           {last && (
-            <div style={{ background: C.card, borderRadius: 12, padding: 14, marginBottom: 16 }}>
+            <div style={{ background: C.card, borderRadius: 20, padding: 16, marginBottom: 16 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 10 }}>
                 <div>
                   <div style={label}>{byLift.get(sel)[0].name} · top set</div>
-                  <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-0.02em" }}>{fmtKg(last.top)}<span style={{ fontSize: 13, color: C.dim }}> kg</span></div>
+                  <div style={{ ...num, fontSize: 34, fontWeight: 700, lineHeight: 1.1 }}>{fmtKg(last.top)}<span style={{ fontSize: 13, color: C.dim }}> kg</span></div>
                 </div>
                 <div style={{ textAlign: "right", fontSize: 12, lineHeight: 1.6 }}>
                   <div><span style={{ color: C.dim }}>vs last week </span><span style={{ color: deltaColor(prev ? last.top - prev.top : null), fontWeight: 700 }}>{prev ? deltaText(last.top - prev.top) : "—"}</span></div>
@@ -435,14 +428,14 @@ export default function Lifts({ entries, onAddLift, onDeleteLift }) {
               const isPR = d != null && d > 0 && l.top >= Math.max(...byLift.get(k).map(r => r.weight));
               return (
                 <button key={k} onClick={() => setSelected(k)} style={{
-                  textAlign: "left", background: C.card, borderRadius: 10, padding: 10, cursor: "pointer", color: C.text,
-                  border: `1px solid ${k === sel ? C.accent : C.line}`, display: "flex", flexDirection: "column", gap: 3,
+                  textAlign: "left", background: C.card, borderRadius: 16, padding: 12, cursor: "pointer", color: C.text,
+                  border: `1px solid ${k === sel ? C.accent : "transparent"}`, fontFamily: "inherit", display: "flex", flexDirection: "column", gap: 3,
                 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 4 }}>
                     <span style={{ fontSize: 12, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{byLift.get(k)[0].name}</span>
                     {isPR && <span style={{ fontSize: 9, fontWeight: 800, background: C.pr, color: "#1a1500", padding: "1px 5px", borderRadius: 4 }}>PR</span>}
                   </div>
-                  <div style={{ fontSize: 20, fontWeight: 800 }}>{fmtKg(l.top)}<span style={{ fontSize: 11, color: C.dim }}> kg</span></div>
+                  <div style={{ ...num, fontSize: 24, fontWeight: 700 }}>{fmtKg(l.top)}<span style={{ fontSize: 11, color: C.dim }}> kg</span></div>
                   <Sparkline series={s} />
                   <div style={{ fontSize: 10, color: deltaColor(d) }}>{d == null ? "first week" : `${deltaText(d)} vs last wk`}</div>
                 </button>
@@ -456,7 +449,7 @@ export default function Lifts({ entries, onAddLift, onDeleteLift }) {
             const list = weeks.get(w).sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
             const vol = list.reduce((t, r) => t + r.weight * r.reps * r.sets, 0);
             return (
-              <div key={w} style={{ background: C.card, borderRadius: 10, padding: "10px 14px", marginBottom: 8 }}>
+              <div key={w} style={{ background: C.card, borderRadius: 16, padding: "12px 16px", marginBottom: 8 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
                   <span style={{ fontSize: 13, fontWeight: 800, color: w === thisWeek ? C.accent : C.text }}>Week {isoWeek(w)} · {shortDate(w)}</span>
                   <span style={{ fontSize: 10, color: C.dim, fontWeight: 600 }}>{Math.round(vol).toLocaleString()} kg volume</span>
@@ -464,7 +457,7 @@ export default function Lifts({ entries, onAddLift, onDeleteLift }) {
                 {list.map(r => {
                   const id = `${r.date}#${r.idx}`;
                   return (
-                    <div key={id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, padding: "4px 0", borderTop: `1px dashed ${C.line}` }}>
+                    <div key={id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, padding: "4px 0", borderTop: `1px solid ${C.line}`, minHeight: 36 }}>
                       <span style={{ color: C.dim, width: 44, flexShrink: 0 }}>{DAY_NAMES[fromKey(r.date).getDay()]} {fromKey(r.date).getDate()}</span>
                       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {r.name}

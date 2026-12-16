@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import Lifts from "./Lifts.jsx";
 import Progress from "./Progress.jsx";
 import { mergeData } from "./cloud.js";
+import { T, num } from "./theme.js";
 
 const STORAGE_KEY = "fitness-log-entries";
 const STAMPS_KEY = "fitness-log-stamps"; // when each day was last changed, for cloud merging
@@ -84,48 +85,6 @@ async function compressImage(base64, mediaType) {
   });
 }
 
-function Ring({ value, max, color, label, unit, size = 56 }) {
-  const pct = Math.min((value || 0) / max, 1);
-  const r = (size - 8) / 2;
-  const circ = 2 * Math.PI * r;
-  const dash = pct * circ;
-  return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
-      <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
-        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#1e2533" strokeWidth={6} />
-        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={color} strokeWidth={6}
-          strokeDasharray={`${dash} ${circ}`} strokeLinecap="round"
-          style={{ transition: "stroke-dasharray 0.5s ease" }} />
-      </svg>
-      <div style={{ textAlign: "center", marginTop: -size + 6, height: size - 12, display: "flex", flexDirection: "column", justifyContent: "center" }}>
-        <div style={{ fontSize: 11, fontWeight: 700, color: "#f0f4ff", lineHeight: 1 }}>
-          {value != null ? (unit === "kg" ? value.toFixed(1) : Math.round(value)) : "—"}
-        </div>
-        {unit && unit !== "kg" && <div style={{ fontSize: 9, color: "#6b7a99" }}>{unit}</div>}
-      </div>
-      <div style={{ fontSize: 10, color: "#6b7a99", fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase" }}>{label}</div>
-    </div>
-  );
-}
-
-function Bar({ value, target, color, label }) {
-  const pct = Math.min((value || 0) / target, 1) * 100;
-  const over = (value || 0) > target;
-  return (
-    <div style={{ marginBottom: 10 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-        <span style={{ fontSize: 12, color: "#8892aa", fontWeight: 600 }}>{label}</span>
-        <span style={{ fontSize: 12, color: over ? "#f97316" : "#f0f4ff" }}>
-          {value != null ? Math.round(value) : "—"} <span style={{ color: "#4a5568" }}>/ {target}</span>
-        </span>
-      </div>
-      <div style={{ height: 6, background: "#1e2533", borderRadius: 3, overflow: "hidden" }}>
-        <div style={{ height: "100%", width: `${pct}%`, background: over ? "#f97316" : color, borderRadius: 3, transition: "width 0.4s ease" }} />
-      </div>
-    </div>
-  );
-}
-
 const CARDIO_TYPES = {
   running: "Run", treadmill_running: "Treadmill run", trail_running: "Trail run", track_running: "Track run",
   cycling: "Ride", indoor_cycling: "Bike", road_biking: "Ride", mountain_biking: "MTB", virtual_ride: "Virtual ride",
@@ -160,37 +119,6 @@ function cardioSummary(a) {
   ].filter(Boolean).join(" · ");
 }
 
-function WeightSparkline({ entries }) {
-  const recent = Object.entries(entries).sort(([a],[b]) => a.localeCompare(b)).slice(-14).filter(([,e]) => e.weight);
-  if (recent.length < 2) return null;
-  const weights = recent.map(([,e]) => e.weight);
-  const min = Math.min(...weights) - 0.5, max = Math.max(...weights) + 0.5;
-  const w = 280, h = 60;
-  const pts = weights.map((wt, i) => {
-    const x = (i / (weights.length - 1)) * (w - 20) + 10;
-    const y = h - ((wt - min) / (max - min)) * (h - 10) - 5;
-    return `${x},${y}`;
-  }).join(" ");
-  return (
-    <div style={{ margin: "16px 0 8px" }}>
-      <div style={{ fontSize: 11, color: "#6b7a99", marginBottom: 6, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>Weight — last 14 days</div>
-      <svg width={w} height={h} style={{ display: "block" }}>
-        <polyline points={pts} fill="none" stroke="#6ee7b7" strokeWidth={2} strokeLinejoin="round" />
-        {weights.map((wt, i) => {
-          const x = (i / (weights.length - 1)) * (w - 20) + 10;
-          const y = h - ((wt - min) / (max - min)) * (h - 10) - 5;
-          return <circle key={i} cx={x} cy={y} r={3} fill="#6ee7b7" />;
-        })}
-      </svg>
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 2 }}>
-        <span style={{ fontSize: 10, color: "#4a5568" }}>{recent[0][0]}</span>
-        <span style={{ fontSize: 11, color: "#6ee7b7", fontWeight: 700 }}>{weights[weights.length-1].toFixed(1)} kg</span>
-        <span style={{ fontSize: 10, color: "#4a5568" }}>{recent[recent.length-1][0]}</span>
-      </div>
-    </div>
-  );
-}
-
 function EditModal({ dateKey, entry, onSave, onClose }) {
   const [form, setForm] = useState({
     calories: entry?.calories ?? "",
@@ -219,7 +147,7 @@ function EditModal({ dateKey, entry, onSave, onClose }) {
 
   const fields = [
     { key: "weight", label: "Weight", unit: "kg", color: "#6ee7b7" },
-    { key: "calories", label: "Calories", unit: "kcal", color: "#818cf8" },
+    { key: "calories", label: "Calories", unit: "kcal", color: T.accent },
     { key: "protein", label: "Protein", unit: "g", color: "#f472b6" },
     { key: "carbs", label: "Carbs", unit: "g", color: "#60a5fa" },
     { key: "fat", label: "Fat", unit: "g", color: "#fbbf24" },
@@ -230,41 +158,45 @@ function EditModal({ dateKey, entry, onSave, onClose }) {
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", zIndex: 100, display: "flex", alignItems: "flex-end", justifyContent: "center" }}
       onClick={e => e.target === e.currentTarget && onClose()}>
-      <div style={{ background: "#111827", borderRadius: "20px 20px 0 0", padding: "24px 20px 40px", width: "100%", maxWidth: 420 }}>
+      <div style={{ background: T.card, borderRadius: "24px 24px 0 0", padding: "24px 20px max(28px, env(safe-area-inset-bottom))", width: "100%", maxWidth: 420 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-          <div style={{ fontSize: 15, fontWeight: 800, color: "#f0f4ff" }}>Edit — {formatDate(dateKey)}</div>
-          <button onClick={onClose} style={{ background: "#1e2533", border: "none", borderRadius: "50%", width: 32, height: 32, color: "#6b7a99", fontSize: 18, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>✕</button>
+          <div style={{ fontSize: 17, fontWeight: 700, color: T.text }}>{formatDate(dateKey)}</div>
+          <button onClick={onClose} aria-label="Close" style={{ background: T.line, border: "none", borderRadius: "50%", width: 36, height: 36, color: T.muted, fontSize: 18, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>✕</button>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
           {fields.map(({ key, label, unit, color }) => (
             <div key={key}>
-              <div style={{ fontSize: 11, color: color, fontWeight: 600, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>{label}{unit ? ` (${unit})` : ""}</div>
+              <div style={{ fontSize: 11, color: T.muted, fontWeight: 600, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>{label}{unit ? ` (${unit})` : ""}</div>
               <input
                 type="number"
                 value={form[key]}
                 onChange={e => handleChange(key, e.target.value)}
-                style={{ width: "100%", background: "#1a2035", border: "1px solid #2a3450", borderRadius: 8, padding: "8px 10px", fontSize: 14, color: "#f0f4ff", outline: "none", boxSizing: "border-box" }}
+                style={{ width: "100%", background: T.inset, border: `1px solid ${T.line}`, borderRadius: 12, padding: "0 12px", height: 46, fontSize: 16, color: T.text, fontFamily: "inherit", outline: "none", boxSizing: "border-box" }}
               />
             </div>
           ))}
         </div>
         <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 11, color: "#6b7a99", fontWeight: 600, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>Training</div>
+          <div style={{ fontSize: 11, color: T.muted, fontWeight: 600, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>Training</div>
           <input
             type="text"
             value={form.training}
             onChange={e => handleChange("training", e.target.value)}
             placeholder="e.g. CrossFit — 3 RFT ring muscle-ups..."
-            style={{ width: "100%", background: "#1a2035", border: "1px solid #2a3450", borderRadius: 8, padding: "8px 10px", fontSize: 14, color: "#f0f4ff", outline: "none", boxSizing: "border-box" }}
+            style={{ width: "100%", background: T.inset, border: `1px solid ${T.line}`, borderRadius: 12, padding: "0 12px", height: 46, fontSize: 16, color: T.text, fontFamily: "inherit", outline: "none", boxSizing: "border-box" }}
           />
         </div>
-        <button onClick={handleSave} style={{ width: "100%", padding: "12px 0", background: "#818cf8", border: "none", borderRadius: 10, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>
+        <button onClick={handleSave} style={{ width: "100%", height: 48, background: T.accent, border: "none", borderRadius: 14, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>
           Save
         </button>
       </div>
     </div>
   );
 }
+
+const linkBtn = { background: "none", border: "none", color: T.accent, fontSize: 13, fontWeight: 600, cursor: "pointer", padding: "10px 8px", margin: "-10px -4px", fontFamily: "inherit" };
+const rowBox = { display: "flex", gap: 10, alignItems: "center", background: T.inset, borderRadius: 12, padding: "10px 12px" };
+function shortDay(key) { const [y, m, d] = key.split("-").map(Number); return `on ${d} ${MONTHS[m - 1]}`; }
 
 function CameraIcon() {
   return (
@@ -299,7 +231,7 @@ export default function App() {
     { role: "assistant", text: "Hey Fintan 👋 Log by typing or tap the camera to send a screenshot from MFP or your workout app.\n\nE.g. \"79.2kg, 2310 cals, 168p, 11k steps, 7.5hrs\"\n\nOr ask: \"where am I going wrong with my diet?\"" }
   ]);
   const [loading, setLoading] = useState(false);
-  const [view, setView] = useState("chat");
+  const [view, setView] = useState("today");
   const [editingKey, setEditingKey] = useState(null);
   const messagesEnd = useRef(null);
   const fileInputRef = useRef(null);
@@ -676,227 +608,248 @@ setEntries(prev => ({
     : null;
   const canSend = !loading && (input.trim() || pendingImage);
 
+  const tk = todayKey();
+  const ateCals = todayEntry.calories || 0;
+  const calsLeft = TARGETS.calories - ateCals;
+  const ringPct = Math.min(ateCals / TARGETS.calories, 1);
+  const allWeights = Object.entries(entries).filter(([, e]) => e?.weight > 0).sort(([a], [b]) => a.localeCompare(b));
+  const latestWeight = allWeights.length ? allWeights[allWeights.length - 1] : null;
+  const weightChange = allWeights.length > 1 ? latestWeight[1].weight - allWeights[0][1].weight : null;
+  const sleepText = v => { if (v == null) return "—"; const h = Math.floor(v), m = Math.round((v - h) * 60); return m ? `${h}h ${String(m).padStart(2, "0")}` : `${h}h`; };
+  const garminOk = garminStatus.startsWith("Garmin synced");
+  const garminChip = garminBusy ? "Syncing…" : garminOk ? `Garmin ${garminStatus.slice(-5)}` : "Sync Garmin";
+  const garminProblem = garminStatus && !garminOk && !garminBusy ? garminStatus : "";
+  const cloudProblem = cloudStatus && !cloudStatus.startsWith("Saved") ? cloudStatus : "";
+  const TITLES = { today: "Today", train: "Train", progress: "Progress", coach: "Coach" };
+  const card = { background: T.card, borderRadius: 20, padding: 16 };
+
+  const composer = (
+    <div style={{ flexShrink: 0, padding: "10px 16px 4px" }}>
+      {pendingImage && (
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 8 }}>
+          <div style={{ position: "relative" }}>
+            <img src={pendingImage.previewUrl} alt="Screenshot to send" style={{ height: 64, width: 64, objectFit: "cover", borderRadius: 12, display: "block" }} />
+            <button onClick={() => setPendingImage(null)} aria-label="Remove screenshot" style={{ position: "absolute", top: -6, right: -6, background: T.line, border: "none", borderRadius: "50%", width: 22, height: 22, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: T.text, padding: 0 }}>
+              <XIcon />
+            </button>
+          </div>
+          <div style={{ fontSize: 12, color: T.muted, paddingTop: 4 }}>Screenshot ready. Add a note or just send.</div>
+        </div>
+      )}
+      <form onSubmit={e => { e.preventDefault(); if (!canSend) return; setView("coach"); send(); }} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} style={{ display: "none" }} />
+        <button type="button" onClick={() => fileInputRef.current?.click()} disabled={loading} aria-label="Add a screenshot" style={{
+          background: T.card, border: "none", borderRadius: 22, width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center",
+          cursor: "pointer", color: pendingImage ? T.good : T.muted, flexShrink: 0, opacity: loading ? 0.4 : 1
+        }}><CameraIcon /></button>
+        <label htmlFor="coach-input" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Log food or ask the coach</label>
+        <input id="coach-input" value={input} onChange={e => setInput(e.target.value)}
+          placeholder={pendingImage ? "Add a note (optional)…" : view === "coach" ? "79.2kg, 2310 cals, 168p, 11k steps…" : "Log food or ask the coach…"}
+          style={{ flex: 1, minWidth: 0, height: 44, boxSizing: "border-box", background: T.card, border: `1px solid ${T.line}`, borderRadius: 22, padding: "0 16px", fontSize: 16, color: T.text, outline: "none", fontFamily: "inherit" }} />
+        {(canSend || view === "coach") && (
+          <button type="submit" disabled={!canSend} aria-label="Send" style={{
+            background: T.accent, border: "none", borderRadius: 22, width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center",
+            cursor: "pointer", opacity: canSend ? 1 : 0.4, flexShrink: 0
+          }}><SendIcon /></button>
+        )}
+      </form>
+    </div>
+  );
+
+  const NAV = [
+    { v: "today", label: "Today", icon: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /> },
+    { v: "train", label: "Train", icon: <path d="M2 12h3M19 12h3M5 8v8M19 8v8M8 6v12M16 6v12M8 12h8" /> },
+    { v: "progress", label: "Progress", icon: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" /> },
+    { v: "coach", label: "Coach", icon: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /> },
+  ];
+
   return (
-    <div style={{ height: "100dvh", background: "#0d111a", fontFamily: "'Inter', -apple-system, sans-serif", color: "#f0f4ff", display: "flex", flexDirection: "column", maxWidth: 420, margin: "0 auto", overflow: "hidden" }}>
+    <div style={{ height: "100dvh", background: T.bg, fontFamily: "Inter, -apple-system, system-ui, sans-serif", color: T.text, display: "flex", flexDirection: "column", maxWidth: 420, margin: "0 auto", overflow: "hidden" }}>
 
       {/* Header */}
-      <div style={{ flexShrink: 0, padding: "16px 20px 0", borderBottom: "1px solid #1e2533" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <div>
-            <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: "-0.02em" }}>FINTRACK</div>
-            <div style={{ fontSize: 11, color: "#4a5568", fontWeight: 600 }}>{formatDate(todayKey())}</div>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
-              <button onClick={() => syncGarmin(true)} disabled={garminBusy} style={{
-                background: "#1a2035", border: "1px solid #2a3450", borderRadius: 12, padding: "2px 8px",
-                color: "#60a5fa", fontSize: 10, fontWeight: 700, cursor: "pointer", letterSpacing: "0.04em", opacity: garminBusy ? 0.5 : 1
-              }}>⟳ GARMIN</button>
-              {garminStatus && <span style={{ fontSize: 10, color: "#6b7a99", maxWidth: 190, lineHeight: 1.2 }}>{garminStatus}</span>}
+      <div style={{ flexShrink: 0, padding: "max(16px, env(safe-area-inset-top)) 20px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+        <div>
+          <div style={{ fontSize: 13, color: T.muted, fontWeight: 500 }}>{formatDate(tk)}</div>
+          <h1 style={{ margin: "2px 0 0", fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>{TITLES[view]}</h1>
+        </div>
+        <button onClick={() => syncGarmin(true)} disabled={garminBusy} title={garminStatus || "Sync steps, sleep and workouts from Garmin"} style={{
+          display: "flex", alignItems: "center", gap: 6, background: T.card, border: "none", borderRadius: 999, padding: "0 12px", height: 32, marginTop: 6,
+          fontSize: 12, color: T.muted, cursor: "pointer", fontFamily: "inherit", flexShrink: 0
+        }}>
+          <span style={{ width: 6, height: 6, borderRadius: 3, background: garminOk ? T.good : garminProblem ? T.warn : T.dim }} />{garminChip}
+        </button>
+      </div>
+      {(garminProblem || cloudProblem) && (
+        <div style={{ flexShrink: 0, padding: "6px 20px 0", fontSize: 11, color: T.warn, lineHeight: 1.4 }}>
+          {[garminProblem, cloudProblem && `☁ ${cloudProblem}`].filter(Boolean).join(" · ")}
+        </div>
+      )}
+
+      {/* Today */}
+      {view === "today" && (
+        <div style={{ flex: 1, overflowY: "auto", padding: "16px 20px 12px", display: "flex", flexDirection: "column", gap: 12 }}>
+          <button onClick={() => setEditingKey(tk)} style={{ ...card, border: "none", color: T.text, textAlign: "left", cursor: "pointer", display: "flex", gap: 18, alignItems: "center", fontFamily: "inherit", padding: 18 }}>
+            <svg width="96" height="96" viewBox="0 0 104 104" aria-hidden="true" style={{ flexShrink: 0 }}>
+              <circle cx="52" cy="52" r="44" fill="none" stroke={T.line} strokeWidth="10" />
+              <circle cx="52" cy="52" r="44" fill="none" stroke={calsLeft < 0 ? T.warn : T.accent} strokeWidth="10" strokeLinecap="round"
+                strokeDasharray={`${(ringPct * 276.5).toFixed(1)} 276.5`} transform="rotate(-90 52 52)" style={{ transition: "stroke-dasharray 0.5s ease" }} />
+            </svg>
+            <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+              <div>
+                <div style={{ ...num, fontSize: 34, fontWeight: 700, lineHeight: 1 }}>
+                  {Math.abs(calsLeft).toLocaleString()} <span style={{ fontSize: 15, color: T.muted, fontFamily: "Inter, sans-serif", fontWeight: 500 }}>{calsLeft < 0 ? "kcal over" : "kcal left"}</span>
+                </div>
+                <div style={{ fontSize: 12, color: T.muted, marginTop: 2 }}>{ateCals.toLocaleString()} of {TARGETS.calories.toLocaleString()} eaten</div>
+              </div>
+              {[["Protein", "protein"], ["Carbs", "carbs"], ["Fat", "fat"]].map(([lbl, k]) => (
+                <div key={k} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: T.muted }}>
+                  <span style={{ width: 46 }}>{lbl}</span>
+                  <div style={{ flex: 1, height: 5, background: T.line, borderRadius: 3 }}>
+                    <div style={{ width: `${Math.min((todayEntry[k] || 0) / TARGETS[k], 1) * 100}%`, height: 5, background: T.text, borderRadius: 3 }} />
+                  </div>
+                  <span style={{ ...num, width: 52, textAlign: "right", color: T.text, fontSize: 13 }}>{todayEntry[k] != null ? Math.round(todayEntry[k]) : "—"}/{TARGETS[k]}</span>
+                </div>
+              ))}
             </div>
-            <div style={{ fontSize: 10, color: cloudStatus.startsWith("Saved") ? "#4a5568" : "#f97316", marginTop: 3, minHeight: 12 }}>
-              {cloudStatus && `☁ ${cloudStatus}`}
+          </button>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+            <div style={{ ...card, borderRadius: 16, padding: 12 }}>
+              <div style={{ fontSize: 11, color: T.muted, fontWeight: 600 }}>Steps</div>
+              <div style={{ ...num, fontSize: 26, fontWeight: 700, marginTop: 2 }}>{todayEntry.steps != null ? Math.round(todayEntry.steps).toLocaleString() : "—"}</div>
+              <div style={{ height: 4, background: T.line, borderRadius: 2, marginTop: 6 }}>
+                <div style={{ width: `${Math.min((todayEntry.steps || 0) / TARGETS.steps, 1) * 100}%`, height: 4, background: T.good, borderRadius: 2 }} />
+              </div>
+            </div>
+            <div style={{ ...card, borderRadius: 16, padding: 12 }}>
+              <div style={{ fontSize: 11, color: T.muted, fontWeight: 600 }}>Sleep</div>
+              <div style={{ ...num, fontSize: 26, fontWeight: 700, marginTop: 2 }}>{sleepText(todayEntry.sleep)}</div>
+              <div style={{ fontSize: 11, color: T.muted, marginTop: 4 }}>{todayEntry.sleepScore ? `Score ${todayEntry.sleepScore}` : todayEntry.restingHR ? `RHR ${todayEntry.restingHR}` : `Goal ${TARGETS.sleep}h`}</div>
+            </div>
+            <div style={{ ...card, borderRadius: 16, padding: 12 }}>
+              <div style={{ fontSize: 11, color: T.muted, fontWeight: 600 }}>Weight</div>
+              <div style={{ ...num, fontSize: 26, fontWeight: 700, marginTop: 2 }}>{latestWeight ? latestWeight[1].weight.toFixed(1) : "—"}</div>
+              <div style={{ fontSize: 11, color: weightChange != null && weightChange <= 0 ? T.good : T.muted, marginTop: 4 }}>
+                {weightChange != null
+                  ? `${weightChange > 0 ? "+" : weightChange < 0 ? "−" : ""}${Math.abs(weightChange).toFixed(1)} since ${MONTHS[Number(allWeights[0][0].slice(5, 7)) - 1]}`
+                  : latestWeight && latestWeight[0] !== tk ? shortDay(latestWeight[0]) : "kg"}
+              </div>
             </div>
           </div>
-          {avgWeight && (
-            <div style={{ textAlign: "right" }}>
-              <div style={{ fontSize: 22, fontWeight: 800, color: "#6ee7b7", letterSpacing: "-0.03em" }}>{avgWeight}<span style={{ fontSize: 12, fontWeight: 600, color: "#4a5568" }}>kg</span></div>
-              <div style={{ fontSize: 10, color: "#4a5568", fontWeight: 600 }}>avg this week</div>
-            </div>
-          )}
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-around", paddingBottom: 14 }}>
-          <Ring value={todayEntry.calories} max={TARGETS.calories} color="#818cf8" label="Cals" unit="kcal" />
-          <Ring value={todayEntry.protein} max={TARGETS.protein} color="#f472b6" label="Protein" unit="g" />
-          <Ring value={todayEntry.steps} max={TARGETS.steps} color="#34d399" label="Steps" />
-          <Ring value={todayEntry.sleep} max={9} color="#fb923c" label="Sleep" unit="hrs" />
-          {todayEntry.weight && (
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, justifyContent: "flex-end", paddingBottom: 4 }}>
-              <div style={{ fontSize: 18, fontWeight: 800, color: "#6ee7b7" }}>{todayEntry.weight.toFixed(1)}</div>
-              <div style={{ fontSize: 10, color: "#6b7a99", fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase" }}>kg</div>
-            </div>
-          )}
-        </div>
-        <div style={{ display: "flex" }}>
-          {["chat", "week", "lifts", "progress"].map(v => (
-            <button key={v} onClick={() => setView(v)} style={{
-              flex: 1, padding: "8px 0", background: "none", border: "none",
-              borderBottom: `2px solid ${view === v ? "#818cf8" : "transparent"}`,
-              color: view === v ? "#818cf8" : "#4a5568", fontSize: 13, fontWeight: 700,
-              cursor: "pointer", textTransform: "uppercase", letterSpacing: "0.06em", transition: "all 0.2s"
-            }}>{{ chat: "Log / Chat", week: "Week", lifts: "Lifts", progress: "Progress" }[v]}</button>
-          ))}
-        </div>
-      </div>
 
-      {/* Chat view */}
-      {view === "chat" && (
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-          <div style={{ flex: 1, overflowY: "auto", padding: "16px 16px 8px" }}>
-            {messages.map((m, i) => (
-              <div key={i} style={{ marginBottom: 12, display: "flex", flexDirection: "column", alignItems: m.role === "user" ? "flex-end" : "flex-start" }}>
-                {m.image && (
-                  <div style={{ marginBottom: 4, borderRadius: 12, overflow: "hidden", maxWidth: "60%", border: "1px solid #2a3450" }}>
-                    <img src={m.image} alt="screenshot" style={{ display: "block", width: "100%", maxHeight: 180, objectFit: "cover" }} />
-                  </div>
-                )}
-                {m.text && (
-                  <div style={{
-                    maxWidth: "80%", padding: "10px 14px",
-                    background: m.role === "user" ? "#818cf8" : "#1a2035",
-                    borderRadius: m.role === "user" ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
-                    fontSize: 14, lineHeight: 1.5, color: m.role === "user" ? "#fff" : "#d1d9f0",
-                    whiteSpace: "pre-wrap"
-                  }}>{m.text}</div>
-                )}
+          <div style={{ ...card, display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Training</h2>
+              <div style={{ display: "flex", gap: 4 }}>
+                <button onClick={() => setEditingKey(tk)} style={linkBtn}>Edit</button>
+                <button onClick={() => setView("train")} style={linkBtn}>Log lift</button>
+              </div>
+            </div>
+            {todayEntry.training
+              ? <div style={{ fontSize: 13, color: T.soft, lineHeight: 1.45 }}>{todayEntry.training}</div>
+              : !(todayEntry.cardio?.length || todayEntry.lifts?.length) && <div style={{ fontSize: 13, color: T.muted, lineHeight: 1.45 }}>Nothing logged yet. Tell the coach what you did, e.g. "5 rounds: 10 thrusters 40kg, 400m run".</div>}
+            {(todayEntry.cardio || []).map(a => (
+              <div key={a.id ?? a.start} style={rowBox}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={T.accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="2" /><path d="M7 21l3-6 3 2v4M6 12l3-4 4 2 3-2 2 3" /></svg>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{cardioName(a)}{a.distanceKm ? ` · ${a.distanceKm} km` : ""}</div>
+                  <div style={{ fontSize: 11, color: T.muted }}>{[a.start, a.durationMin ? `${Math.round(a.durationMin)} min` : null, cardioPace(a), a.avgHR ? `${a.avgHR} bpm` : null].filter(Boolean).join(" · ")}</div>
+                </div>
+                <span style={{ fontSize: 10, fontWeight: 700, color: T.muted, letterSpacing: "0.06em" }}>GARMIN</span>
               </div>
             ))}
-            {loading && (
-              <div style={{ display: "flex", gap: 4, padding: "10px 14px", background: "#1a2035", borderRadius: "18px 18px 18px 4px", width: "fit-content" }}>
-                {[0,1,2].map(i => <div key={i} style={{ width: 6, height: 6, borderRadius: "50%", background: "#4a5568", animation: `pulse 1.2s ${i*0.2}s infinite` }} />)}
+            {(todayEntry.lifts || []).map((l, i) => (
+              <div key={i} style={rowBox}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={T.text} strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M2 12h3M19 12h3M5 8v8M19 8v8M8 6v12M16 6v12M8 12h8" /></svg>
+                <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600 }}>{l.exercise} · {l.sets > 1 ? `${l.sets} × ` : ""}{l.reps} @ {l.weight} kg</div>
               </div>
-            )}
-            <div ref={messagesEnd} />
+            ))}
           </div>
 
-          {pendingImage && (
-            <div style={{ flexShrink: 0, padding: "8px 12px 0", display: "flex", alignItems: "flex-start", gap: 8 }}>
-              <div style={{ position: "relative", display: "inline-block" }}>
-                <img src={pendingImage.previewUrl} alt="preview" style={{ height: 72, width: 72, objectFit: "cover", borderRadius: 10, border: "1px solid #2a3450", display: "block" }} />
-                <button onClick={() => setPendingImage(null)} style={{ position: "absolute", top: -6, right: -6, background: "#374151", border: "none", borderRadius: "50%", width: 20, height: 20, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#9ca3af", padding: 0 }}>
-                  <XIcon />
-                </button>
-              </div>
-              <div style={{ fontSize: 12, color: "#4a5568", paddingTop: 4 }}>Screenshot ready — add a note or just send</div>
+          <div style={{ ...card, padding: "6px 16px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "8px 0 4px" }}>
+              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>This week</h2>
+              {avgWeight && <span style={{ fontSize: 12, color: T.muted }}>avg <span style={{ ...num, fontSize: 15, color: T.text }}>{avgWeight}</span> kg</span>}
             </div>
-          )}
-
-        <div style={{ flexShrink: 0, padding: "8px 12px env(safe-area-inset-bottom, 16px)", borderTop: "1px solid #1e2533", display: "flex", gap: 8, alignItems: "center" }}>
-            <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} style={{ display: "none" }} />
-            <button onClick={() => fileInputRef.current?.click()} disabled={loading} style={{
-              background: "#1a2035", border: "1px solid #2a3450", borderRadius: "50%",
-              width: 42, height: 42, display: "flex", alignItems: "center", justifyContent: "center",
-              cursor: "pointer", color: pendingImage ? "#6ee7b7" : "#4a5568", flexShrink: 0,
-              opacity: loading ? 0.4 : 1, transition: "color 0.2s"
-            }}>
-              <CameraIcon />
-            </button>
-            <input
-              value={input}
-              onChange={e => setInput(e.target.value)}
-              onKeyDown={e => e.key === "Enter" && !e.shiftKey && send()}
-              placeholder={pendingImage ? "Add a note (optional)..." : "79.2kg, 2310 cals, 168p, 11k steps..."}
-              style={{ flex: 1, background: "#1a2035", border: "1px solid #2a3450", borderRadius: 24, padding: "10px 16px", fontSize: 14, color: "#f0f4ff", outline: "none" }}
-            />
-            <button onClick={send} disabled={!canSend} style={{
-              background: "#818cf8", border: "none", borderRadius: "50%",
-              width: 42, height: 42, display: "flex", alignItems: "center", justifyContent: "center",
-              cursor: "pointer", opacity: !canSend ? 0.4 : 1, transition: "opacity 0.2s", flexShrink: 0
-            }}>
-              <SendIcon />
-            </button>
+            {week.map(({ key, label, entry }) => {
+              const bits = entry ? [
+                entry.calories != null && `${entry.calories} kcal`,
+                entry.protein != null && `${entry.protein}p`,
+                entry.steps != null && `${entry.steps >= 1000 ? (entry.steps / 1000).toFixed(1) + "k" : entry.steps} steps`,
+                (entry.lifts?.length || entry.cardio?.length || entry.training) && "trained",
+              ].filter(Boolean).join(" · ") : "";
+              return (
+                <button key={key} onClick={() => setEditingKey(key)} style={{
+                  display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 44, padding: "6px 0", background: "none", border: "none",
+                  borderTop: `1px solid ${T.line}`, color: T.text, textAlign: "left", cursor: "pointer", fontFamily: "inherit"
+                }}>
+                  <span style={{ width: 34, fontSize: 13, fontWeight: 700, color: key === tk ? T.accent : T.text }}>{label}</span>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: T.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bits || (key > tk ? "" : "Tap to add")}</span>
+                  {entry?.weight && <span style={{ ...num, fontSize: 16, fontWeight: 700 }}>{entry.weight.toFixed(1)}</span>}
+                </button>
+              );
+            })}
           </div>
+          <button onClick={exportCSV} style={{ ...linkBtn, color: T.muted, alignSelf: "center" }}>Export all data (CSV)</button>
         </div>
       )}
 
-      {/* Week view */}
-      {view === "week" && (
-        <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
-          <WeightSparkline entries={entries} />
-          {weekWithData.length > 0 && (
-            <div style={{ background: "#111827", borderRadius: 12, padding: 16, marginBottom: 16 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: "#4a5568", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 12 }}>Week average</div>
-              {["calories","protein","steps"].map(key => {
-                const vals = weekWithData.filter(w => w.entry?.[key]).map(w => w.entry[key]);
-                const avg = vals.length ? vals.reduce((a,b) => a+b, 0) / vals.length : null;
-                const colors = { calories: "#818cf8", protein: "#f472b6", steps: "#34d399" };
-                const labels = { calories: "Calories", protein: "Protein (g)", steps: "Steps" };
-                return <Bar key={key} value={avg} target={TARGETS[key]} color={colors[key]} label={labels[key]} />;
-              })}
-            </div>
-          )}
-          <div style={{ fontSize: 11, fontWeight: 700, color: "#4a5568", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 10 }}>Daily breakdown</div>
-          {week.map(({ key, label, entry }) => (
-            <div key={key}
-              onClick={() => setEditingKey(key)}
-              style={{ background: key === todayKey() ? "#14213a" : "#111827", border: `1px solid ${key === todayKey() ? "#2a3a6a" : "#1e2533"}`, borderRadius: 10, padding: "10px 14px", marginBottom: 8, cursor: "pointer", active: { opacity: 0.8 } }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: entry ? 6 : 0 }}>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <span style={{ fontWeight: 800, fontSize: 13, color: key === todayKey() ? "#818cf8" : "#f0f4ff" }}>{label}</span>
-                  <span style={{ fontSize: 10, color: "#2a3450" }}>✎</span>
-                </div>
-                {entry?.weight ? <span style={{ fontSize: 14, fontWeight: 700, color: "#6ee7b7" }}>{entry.weight.toFixed(1)} kg</span> : <span style={{ fontSize: 12, color: "#2a3450" }}>tap to add</span>}
-              </div>
-              {entry?.training && (
-                <div style={{ fontSize: 11, color: "#6b7a99", marginBottom: 6, fontStyle: "italic", lineHeight: 1.4 }}>{entry.training}</div>
-              )}
-              {entry?.cardio?.length > 0 && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 6 }}>
-                  {entry.cardio.map(a => (
-                    <div key={a.id ?? a.start} style={{ fontSize: 11, background: "#14213a", color: "#60a5fa", padding: "3px 8px", borderRadius: 8, lineHeight: 1.4 }}>
-                      <span style={{ color: "#4a5568", fontWeight: 700, marginRight: 6 }}>GARMIN {a.start}</span>{cardioSummary(a)}
-                    </div>
-                  ))}
+      {/* Coach */}
+      {view === "coach" && (
+        <div style={{ flex: 1, overflowY: "auto", padding: "16px 16px 8px" }}>
+          {messages.map((m, i) => (
+            <div key={i} style={{ marginBottom: 12, display: "flex", flexDirection: "column", alignItems: m.role === "user" ? "flex-end" : "flex-start" }}>
+              {m.image && (
+                <div style={{ marginBottom: 4, borderRadius: 14, overflow: "hidden", maxWidth: "60%" }}>
+                  <img src={m.image} alt="Screenshot you sent" style={{ display: "block", width: "100%", maxHeight: 180, objectFit: "cover" }} />
                 </div>
               )}
-              {entry?.lifts?.length > 0 && (
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
-                  {entry.lifts.map((l, i) => (
-                    <span key={i} style={{ fontSize: 11, background: "#1a2d1a", color: "#6ee7b7", padding: "2px 8px", borderRadius: 20 }}>
-                      {l.exercise} {l.weight}kg ×{l.reps}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {entry && (
-                <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-                  {[
-                    { k: "calories", label: "kcal", color: "#818cf8", target: TARGETS.calories },
-                    { k: "protein", label: "g pro", color: "#f472b6", target: TARGETS.protein },
-                    { k: "steps", label: "steps", color: "#34d399", target: TARGETS.steps },
-                    { k: "sleep", label: "hrs", color: "#fb923c", target: TARGETS.sleep },
-                  ].map(({ k, label: lbl, color, target }) => {
-                    const val = entry[k];
-                    if (val == null) return null;
-                    const over = val > target;
-                    return (
-                      <div key={k} style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                        <span style={{ fontSize: 13, fontWeight: 700, color: over && k !== "steps" && k !== "sleep" ? "#f97316" : color }}>
-                          {k === "steps" ? (val >= 1000 ? `${(val/1000).toFixed(1)}k` : val) : val}
-                        </span>
-                        <span style={{ fontSize: 10, color: "#4a5568" }}>{lbl}</span>
-                      </div>
-                    );
-                  })}
-                </div>
+              {m.text && (
+                <div style={{
+                  maxWidth: "82%", padding: "10px 14px",
+                  background: m.role === "user" ? T.accent : T.card,
+                  borderRadius: m.role === "user" ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
+                  fontSize: 14, lineHeight: 1.5, color: m.role === "user" ? "#fff" : T.soft, whiteSpace: "pre-wrap"
+                }}>{m.text}</div>
               )}
             </div>
           ))}
-          <button onClick={exportCSV} style={{ width: "100%", marginTop: 8, padding: "10px 0", background: "none", border: "1px solid #2a3450", borderRadius: 8, color: "#4a5568", fontSize: 12, fontWeight: 600, cursor: "pointer", letterSpacing: "0.05em", textTransform: "uppercase" }}>
-            Export CSV
-          </button>
+          {loading && (
+            <div style={{ display: "flex", gap: 4, padding: "12px 14px", background: T.card, borderRadius: "18px 18px 18px 4px", width: "fit-content" }}>
+              {[0, 1, 2].map(i => <div key={i} style={{ width: 6, height: 6, borderRadius: "50%", background: T.muted, animation: `pulse 1.2s ${i * 0.2}s infinite` }} />)}
+            </div>
+          )}
+          <div ref={messagesEnd} />
         </div>
       )}
 
-      {/* Progress view */}
       {view === "progress" && <Progress entries={entries} />}
+      {view === "train" && <Lifts entries={entries} onAddLift={handleAddLift} onDeleteLift={handleDeleteLift} />}
 
-      {/* Lifts view */}
-      {view === "lifts" && (
-        <Lifts entries={entries} onAddLift={handleAddLift} onDeleteLift={handleDeleteLift} />
-      )}
+      {(view === "today" || view === "coach") && composer}
 
-      {/* Edit modal */}
+      {/* Bottom tabs */}
+      <nav aria-label="Main" style={{ flexShrink: 0, display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", padding: "6px 8px max(10px, env(safe-area-inset-bottom))", background: T.bg, borderTop: `1px solid ${T.card}` }}>
+        {NAV.map(n => (
+          <button key={n.v} onClick={() => setView(n.v)} aria-current={view === n.v ? "page" : undefined} style={{
+            display: "flex", flexDirection: "column", alignItems: "center", gap: 3, minHeight: 48, justifyContent: "center",
+            background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
+            fontSize: 11, fontWeight: 600, color: view === n.v ? T.text : T.dim
+          }}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={view === n.v ? T.accent : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{n.icon}</svg>
+            {n.label}
+          </button>
+        ))}
+      </nav>
+
       {editingKey && (
-        <EditModal
-          dateKey={editingKey}
-          entry={entries[editingKey]}
-          onSave={handleEditSave}
-          onClose={() => setEditingKey(null)}
-        />
+        <EditModal dateKey={editingKey} entry={entries[editingKey]} onSave={handleEditSave} onClose={() => setEditingKey(null)} />
       )}
 
       <style>{`
         @keyframes pulse { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1); } }
-        input::placeholder { color: #4a5568; }
+        input::placeholder { color: ${T.dim}; }
+        button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid ${T.accent}; outline-offset: 2px; }
       `}</style>
     </div>
   );

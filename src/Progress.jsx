@@ -1,17 +1,18 @@
 import { useMemo, useState } from "react";
+import { T, num } from "./theme.js";
 import { flattenLifts, fmtKg, e1rm, fromKey, toKey, shortDate, niceStep } from "./Lifts.jsx";
 
 const C = {
-  card: "#111827", line: "#1e2533", text: "#f0f4ff", muted: "#6b7a99", dim: "#4a5568",
-  weight: "#6ee7b7", lift: "#60a5fa", run: "#f472b6", streak: "#fb923c", gold: "#facc15",
+  card: T.card, line: T.line, text: T.text, muted: T.muted, dim: T.dim,
+  weight: T.good, lift: T.accent, run: T.run, streak: T.warn, gold: T.pr,
 };
 const LIFT_MARKS = [40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 250];
 const RUN_MARKS = [[5, "5 km"], [10, "10 km"], [15, "15 km"], [21.1, "half marathon"], [42.2, "marathon"]];
 const STREAK_MARKS = [7, 14, 30, 60, 100, 200, 365];
 
-const label = { fontSize: 11, color: C.muted, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" };
-const sectionTitle = { fontSize: 11, fontWeight: 700, color: C.dim, textTransform: "uppercase", letterSpacing: "0.06em", margin: "18px 0 10px" };
-const card = { background: C.card, borderRadius: 12, padding: 14 };
+const label = { fontSize: 11, color: C.muted, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em" };
+const sectionTitle = { fontSize: 15, fontWeight: 700, color: C.text, margin: "20px 0 10px" };
+const card = { background: C.card, borderRadius: 20, padding: 16 };
 
 const isRun = a => /running/.test(a.type || "");
 const pace = a => (a.avgSpeed > 0 ? 1000 / a.avgSpeed : null); // seconds per km
@@ -168,12 +169,19 @@ export default function Progress({ entries }) {
   ];
 
   return (
-    <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
+    <div style={{ flex: 1, overflowY: "auto", padding: "16px 20px 20px" }}>
+      {milestones[0] && (
+        <div style={{ background: T.accent, color: "#fff", borderRadius: 20, padding: "16px 18px", marginBottom: 12 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", opacity: 0.85 }}>Latest milestone · {shortDate(milestones[0].date)}</div>
+          <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{milestones[0].title}</div>
+          <div style={{ fontSize: 13, opacity: 0.9, marginTop: 2 }}>{milestones[0].detail}</div>
+        </div>
+      )}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
         {stats.map(s => (
-          <div key={s.l} style={{ ...card, padding: "10px 12px" }}>
-            <div style={{ fontSize: 22, fontWeight: 800, color: s.c, letterSpacing: "-0.02em" }}>{s.v}</div>
-            <div style={{ fontSize: 10, color: C.dim, fontWeight: 600 }}>{s.l}</div>
+          <div key={s.l} style={{ ...card, borderRadius: 16, padding: "10px 12px" }}>
+            <div style={{ ...num, fontSize: 26, fontWeight: 700, color: s.c, lineHeight: 1.1 }}>{s.v}</div>
+            <div style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>{s.l}</div>
           </div>
         ))}
       </div>
@@ -184,7 +192,7 @@ export default function Progress({ entries }) {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 8 }}>
             <div>
               <div style={label}>Now</div>
-              <div style={{ fontSize: 26, fontWeight: 800, color: C.weight }}>{weights[weights.length - 1].w.toFixed(1)}<span style={{ fontSize: 12, color: C.dim }}> kg</span></div>
+              <div style={{ ...num, fontSize: 34, fontWeight: 700, lineHeight: 1.1 }}>{weights[weights.length - 1].w.toFixed(1)}<span style={{ fontSize: 12, color: C.dim }}> kg</span></div>
             </div>
             <div style={{ textAlign: "right", fontSize: 12, lineHeight: 1.6 }}>
               <div><span style={{ color: C.dim }}>started </span><span style={{ fontWeight: 700 }}>{weights[0].w.toFixed(1)} kg</span><span style={{ color: C.dim }}> · {shortDate(weights[0].date)}</span></div>
@@ -235,9 +243,9 @@ export default function Progress({ entries }) {
           <div style={sectionTitle}>Best lifts</div>
           <div style={{ ...card, padding: "4px 14px" }}>
             {liftBests.map((l, i) => (
-              <div key={l.name} style={{ display: "flex", alignItems: "baseline", gap: 8, padding: "8px 0", borderTop: i ? `1px solid ${C.line}` : "none", fontSize: 12 }}>
+              <div key={l.name} style={{ display: "flex", alignItems: "baseline", gap: 8, padding: "10px 0", borderTop: i ? `1px solid ${C.line}` : "none", fontSize: 13 }}>
                 <span style={{ flex: 1, minWidth: 0, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.name}</span>
-                <span style={{ fontWeight: 800, fontSize: 14 }}>{fmtKg(l.weight)}<span style={{ fontSize: 10, color: C.dim }}> kg</span></span>
+                <span style={{ ...num, fontWeight: 700, fontSize: 18 }}>{fmtKg(l.weight)}<span style={{ fontSize: 10, color: C.dim }}> kg</span></span>
                 <span style={{ color: C.dim, width: 74, textAlign: "right" }}>1RM ~{Math.round(l.e1)}</span>
                 <span style={{ color: C.dim, width: 44, textAlign: "right" }}>{shortDate(l.date)}</span>
               </div>
