@@ -1,8 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import Lifts from "./Lifts.jsx";
+import Progress from "./Progress.jsx";
+import { mergeData } from "./cloud.js";
 
 const STORAGE_KEY = "fitness-log-entries";
-const GARMIN_KEY_STORAGE = "garmin-sync-key";
+const STAMPS_KEY = "fitness-log-stamps"; // when each day was last changed, for cloud merging
+const GARMIN_KEY_STORAGE = "garmin-sync-key"; // the SYNC_KEY; also used for cloud save
 const GARMIN_LAST_SYNC = "garmin-last-sync";
 const GARMIN_AUTO_SYNC_MS = 30 * 60 * 1000;
 const SHEETS_URL = "https://script.google.com/macros/s/AKfycbzCVLiS6ozrmMZS0kn_2o7l-C-osS7iWOZCb_rm1Xccv-JzHVIz6Zih2gx8KWsfQmX5mA/exec";
@@ -302,12 +305,79 @@ export default function App() {
   const fileInputRef = useRef(null);
 
   useEffect(() => {
-    try { const s = localStorage.getItem(STORAGE_KEY); if (s) setEntries(JSON.parse(s)); } catch {}
+    let loadedEntries = {};
+    try { const s = localStorage.getItem(STORAGE_KEY); if (s) loadedEntries = JSON.parse(s) || {}; } catch {}
+    try { stampsRef.current = JSON.parse(localStorage.getItem(STAMPS_KEY) || "{}") || {}; } catch {}
+    prevEntriesRef.current = loadedEntries;
+    setEntries(loadedEntries);
+    setLoaded(true);
   }, []);
 
+  // ----- cloud save (Upstash via /api/data) -----
+  const [loaded, setLoaded] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState("");
+  const stampsRef = useRef({});
+  const prevEntriesRef = useRef({});
+  const entriesRef = useRef({});
+  const uploadTimer = useRef(null);
+  const cloudBusy = useRef(false);
+  entriesRef.current = entries;
+
+  async function cloudSync() {
+    let key = null;
+    try { key = localStorage.getItem(GARMIN_KEY_STORAGE); } catch {}
+    if (!key || cloudBusy.current) return;
+    cloudBusy.current = true;
+    try {
+      const res = await fetch("/api/data", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-sync-key": key },
+        body: JSON.stringify({ entries: entriesRef.current, stamps: stampsRef.current }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setCloudStatus(res.status === 503 ? "Cloud save not set up" : (data.error || "Cloud save failed")); return; }
+      // Merge again with local in case something changed while the request was in flight
+      const merged = mergeData(data, { entries: entriesRef.current, stamps: stampsRef.current });
+      stampsRef.current = merged.stamps;
+      try { localStorage.setItem(STAMPS_KEY, JSON.stringify(merged.stamps)); } catch {}
+      if (JSON.stringify(merged.entries) !== JSON.stringify(entriesRef.current)) {
+        prevEntriesRef.current = merged.entries; // came from the cloud, so don't re-stamp it
+        setEntries(merged.entries);
+      }
+      const t = new Date();
+      setCloudStatus(`Saved ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`);
+    } catch {
+      setCloudStatus("Offline, saved on this phone");
+    } finally {
+      cloudBusy.current = false;
+    }
+  }
+
   useEffect(() => {
+    if (!loaded) return;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); } catch {}
-  }, [entries]);
+    // Stamp the days that changed since last time, then upload shortly after
+    const prev = prevEntriesRef.current, now = Date.now();
+    let changed = false;
+    for (const [d, e] of Object.entries(entries)) {
+      if (JSON.stringify(e) !== JSON.stringify(prev[d])) { stampsRef.current = { ...stampsRef.current, [d]: now }; changed = true; }
+    }
+    prevEntriesRef.current = entries;
+    if (changed) {
+      try { localStorage.setItem(STAMPS_KEY, JSON.stringify(stampsRef.current)); } catch {}
+      clearTimeout(uploadTimer.current);
+      uploadTimer.current = setTimeout(cloudSync, 2500);
+    }
+  }, [entries, loaded]);
+
+  // Pull from the cloud on open and whenever the app comes back to the foreground
+  useEffect(() => {
+    if (!loaded) return;
+    cloudSync();
+    const onShow = () => { if (document.visibilityState === "visible") cloudSync(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [loaded]);
 
   useEffect(() => {
     messagesEnd.current?.scrollIntoView({ behavior: "smooth" });
@@ -622,6 +692,9 @@ setEntries(prev => ({
               }}>⟳ GARMIN</button>
               {garminStatus && <span style={{ fontSize: 10, color: "#6b7a99", maxWidth: 190, lineHeight: 1.2 }}>{garminStatus}</span>}
             </div>
+            <div style={{ fontSize: 10, color: cloudStatus.startsWith("Saved") ? "#4a5568" : "#f97316", marginTop: 3, minHeight: 12 }}>
+              {cloudStatus && `☁ ${cloudStatus}`}
+            </div>
           </div>
           {avgWeight && (
             <div style={{ textAlign: "right" }}>
@@ -643,13 +716,13 @@ setEntries(prev => ({
           )}
         </div>
         <div style={{ display: "flex" }}>
-          {["chat", "week", "lifts"].map(v => (
+          {["chat", "week", "lifts", "progress"].map(v => (
             <button key={v} onClick={() => setView(v)} style={{
               flex: 1, padding: "8px 0", background: "none", border: "none",
               borderBottom: `2px solid ${view === v ? "#818cf8" : "transparent"}`,
               color: view === v ? "#818cf8" : "#4a5568", fontSize: 13, fontWeight: 700,
               cursor: "pointer", textTransform: "uppercase", letterSpacing: "0.06em", transition: "all 0.2s"
-            }}>{v === "chat" ? "Log / Chat" : v === "week" ? "This Week" : "Lifts"}</button>
+            }}>{{ chat: "Log / Chat", week: "Week", lifts: "Lifts", progress: "Progress" }[v]}</button>
           ))}
         </div>
       </div>
@@ -802,6 +875,9 @@ setEntries(prev => ({
           </button>
         </div>
       )}
+
+      {/* Progress view */}
+      {view === "progress" && <Progress entries={entries} />}
 
       {/* Lifts view */}
       {view === "lifts" && (

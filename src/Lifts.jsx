@@ -9,7 +9,7 @@ const COMMON_LIFTS = [
   "Thruster","Bent-over row","Hip thrust","Weighted pull-up",
 ];
 const OTHER = "__other__";
-const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+export const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const DAY_NAMES = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 
 // Competition bumper plates for a 20 kg bar: [kg, colour, height]
@@ -22,11 +22,11 @@ const C = {
 };
 
 const pad = n => String(n).padStart(2, "0");
-const toKey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-const fromKey = k => { const [y,m,d] = k.split("-").map(Number); return new Date(y, m-1, d); };
-const shortDate = k => { const d = fromKey(k); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
-const fmtKg = w => String(Math.round(w * 10) / 10);
-const e1rm = (w, r) => (r <= 1 ? w : w * (1 + r / 30)); // Epley
+export const toKey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+export const fromKey = k => { const [y,m,d] = k.split("-").map(Number); return new Date(y, m-1, d); };
+export const shortDate = k => { const d = fromKey(k); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+export const fmtKg = w => String(Math.round(w * 10) / 10);
+export const e1rm = (w, r) => (r <= 1 ? w : w * (1 + r / 30)); // Epley
 
 // For suggestions: Epley with each extra set counting as half a rep of extra effort,
 // so 3x10 and 3x4 are compared like for like. Same formula both ways.
@@ -63,7 +63,7 @@ function liftHelp(list, date, reps, sets) {
   return { lastDate, lastSession, basis, max, suggested, sameScheme };
 }
 
-function weekStart(key) {
+export function weekStart(key) {
   const d = fromKey(key);
   d.setDate(d.getDate() - (d.getDay() + 6) % 7);
   return toKey(d);
@@ -88,7 +88,7 @@ function platesPerSide(w) {
 }
 
 // Flatten entries[date].lifts into one list, grouping lift names case-insensitively.
-function flattenLifts(entries) {
+export function flattenLifts(entries) {
   const names = new Map();
   const out = [];
   for (const [date, e] of Object.entries(entries)) {
@@ -169,7 +169,7 @@ function Sparkline({ series }) {
   );
 }
 
-function niceStep(span) {
+export function niceStep(span) {
   const raw = span / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
   for (const m of [1, 2, 2.5, 5, 10]) if (raw <= m * mag) return m * mag;
   return 10 * mag;
