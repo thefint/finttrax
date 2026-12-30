@@ -8,6 +8,13 @@ const STORAGE_KEY = "fitness-log-entries";
 const STAMPS_KEY = "fitness-log-stamps"; // when each day was last changed, for cloud merging
 const GARMIN_KEY_STORAGE = "garmin-sync-key"; // the SYNC_KEY; also used for cloud save
 const GARMIN_LAST_SYNC = "garmin-last-sync";
+const SOURCE_STORAGE = "health-source"; // "garmin" or "google", chosen per device
+const SOURCES = { garmin: { name: "Garmin", path: "/api/garmin" }, google: { name: "Google Health", path: "/api/google-health" } };
+const GOOGLE_RESULT = {
+  expired: "The Google sign-in took too long. Try connecting again.",
+  cancelled: "Google Health wasn't connected.",
+  failed: "Google Health sign-in failed. Check the setup in Vercel, then try again.",
+};
 const GARMIN_AUTO_SYNC_MS = 30 * 60 * 1000;
 const SHEETS_URL = "https://script.google.com/macros/s/AKfycbzCVLiS6ozrmMZS0kn_2o7l-C-osS7iWOZCb_rm1Xccv-JzHVIz6Zih2gx8KWsfQmX5mA/exec";
 const TARGETS = { calories: 2300, protein: 160, carbs: 245, fat: 75, steps: 10000, sleep: 7.5 };
@@ -367,13 +374,27 @@ export default function App() {
   const [garminStatus, setGarminStatus] = useState("");
   const [garminBusy, setGarminBusy] = useState(false);
 
-  // Pull steps, sleep and resting HR for yesterday and today from /api/garmin.
-  async function syncGarmin(manual) {
+  const [source, setSource] = useState(() => {
+    try { return localStorage.getItem(SOURCE_STORAGE) === "google" ? "google" : "garmin"; } catch { return "garmin"; }
+  });
+  function chooseSource(src) {
+    setSource(src);
+    try { localStorage.setItem(SOURCE_STORAGE, src); } catch {}
+  }
+  function switchSource() {
+    const next = source === "google" ? "garmin" : "google";
+    chooseSource(next);
+    syncGarmin(true, next);
+  }
+
+  // Pull steps, sleep, resting HR and workouts from the chosen source (Garmin or Google Health).
+  async function syncGarmin(manual, src = source) {
+    const { name, path } = SOURCES[src];
     if (garminBusy) return;
     let key = null;
     try { key = localStorage.getItem(GARMIN_KEY_STORAGE); } catch {}
     if (!key && manual) {
-      key = (window.prompt("Enter your Garmin sync key (the SYNC_KEY you set in Vercel):") || "").trim();
+      key = (window.prompt("Enter your sync key (the SYNC_KEY you set in Vercel):") || "").trim();
       if (key) try { localStorage.setItem(GARMIN_KEY_STORAGE, key); } catch {}
     }
     if (!key) return;
@@ -382,13 +403,17 @@ export default function App() {
     const wk = new Date(); wk.setDate(wk.getDate() - 6);
     const weekAgo = `${wk.getFullYear()}-${String(wk.getMonth()+1).padStart(2,'0')}-${String(wk.getDate()).padStart(2,'0')}`;
     setGarminBusy(true);
-    setGarminStatus("Syncing Garmin…");
+    setGarminStatus(`Syncing ${name}…`);
     try {
-      const res = await fetch(`/api/garmin?dates=${yesterday},${todayKey()}&activitiesFrom=${weekAgo}`, { headers: { "x-sync-key": key } });
+      const res = await fetch(`${path}?dates=${yesterday},${todayKey()}&activitiesFrom=${weekAgo}`, { headers: { "x-sync-key": key } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 401 && data.error === "Wrong sync key.") try { localStorage.removeItem(GARMIN_KEY_STORAGE); } catch {}
-        setGarminStatus(data.error || `Garmin sync failed (${res.status})`);
+        if (data.code === "connect" && manual) {
+          const start = await fetch(`${path}?action=start`, { headers: { "x-sync-key": key } }).then(r => r.json());
+          if (start.url) { window.location.href = start.url; return; }
+        }
+        setGarminStatus(data.error || `${name} sync failed (${res.status})`);
         return;
       }
       const days = data.days || {};
@@ -400,7 +425,8 @@ export default function App() {
           updated[dateKey] = { ...(prev[dateKey] || {}), ...fromGarmin };
           syncToSheets(dateKey, updated[dateKey]);
         }
-        // Garmin is the source of truth for workouts in the synced range: replace each day's list
+        // Replace each synced day's workouts. Garmin also clears days it has none for; Google Health
+        // doesn't, because workouts already saved from Garmin may never have been shared with it.
         if (data.activitiesFrom && data.activitiesTo) {
           const acts = data.activities || {};
           for (let d = new Date(data.activitiesFrom + "T12:00:00"); ; d.setDate(d.getDate() + 1)) {
@@ -408,16 +434,16 @@ export default function App() {
             if (k > data.activitiesTo) break;
             const list = acts[k] || [];
             if (list.length) updated[k] = { ...(updated[k] || {}), cardio: list };
-            else if (updated[k]?.cardio) { const { cardio, ...rest } = updated[k]; updated[k] = rest; }
+            else if (src === "garmin" && updated[k]?.cardio) { const { cardio, ...rest } = updated[k]; updated[k] = rest; }
           }
         }
         return updated;
       });
       try { localStorage.setItem(GARMIN_LAST_SYNC, String(Date.now())); } catch {}
       const t = new Date();
-      setGarminStatus(`Garmin synced ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`);
+      setGarminStatus(`${name} synced ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`);
     } catch {
-      setGarminStatus("Couldn't reach the Garmin sync. Check your connection.");
+      setGarminStatus(`Couldn't reach the ${name} sync. Check your connection.`);
     } finally {
       setGarminBusy(false);
     }
@@ -425,6 +451,13 @@ export default function App() {
 
   // Sync automatically on open if a key is saved and the last sync was a while ago.
   useEffect(() => {
+    const google = new URLSearchParams(window.location.search).get("google");
+    if (google) {
+      window.history.replaceState(null, "", window.location.pathname);
+      if (google === "connected") { chooseSource("google"); syncGarmin(true, "google"); }
+      else setGarminStatus(GOOGLE_RESULT[google] || GOOGLE_RESULT.failed);
+      return;
+    }
     let last = 0;
     try { last = Number(localStorage.getItem(GARMIN_LAST_SYNC)) || 0; } catch {}
     if (Date.now() - last > GARMIN_AUTO_SYNC_MS) syncGarmin(false);
@@ -618,8 +651,8 @@ setEntries(prev => ({
   const workouts = (todayEntry.cardio || []).length;
   const burned = Math.round((todayEntry.cardio || []).reduce((t, a) => t + (Number(a.calories) || 0), 0));
   const trained = !!(todayEntry.training || todayEntry.lifts?.length);
-  const garminOk = garminStatus.startsWith("Garmin synced");
-  const garminChip = garminBusy ? "Syncing…" : garminOk ? `Garmin ${garminStatus.slice(-5)}` : "Sync Garmin";
+  const garminOk = garminStatus.startsWith(`${SOURCES[source].name} synced`);
+  const garminChip = garminBusy ? "Syncing…" : garminOk ? `${SOURCES[source].name} ${garminStatus.slice(-5)}` : `Sync ${SOURCES[source].name}`;
   const garminProblem = garminStatus && !garminOk && !garminBusy ? garminStatus : "";
   const cloudProblem = cloudStatus && !cloudStatus.startsWith("Saved") ? cloudStatus : "";
   const TITLES = { today: "Today", train: "Train", progress: "Progress", coach: "Coach" };
@@ -674,7 +707,7 @@ setEntries(prev => ({
           <div style={{ fontSize: 13, color: T.muted, fontWeight: 500 }}>{formatDate(tk)}</div>
           <h1 style={{ margin: "2px 0 0", fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>{TITLES[view]}</h1>
         </div>
-        <button onClick={() => syncGarmin(true)} disabled={garminBusy} title={garminStatus || "Sync steps, sleep and workouts from Garmin"} style={{
+        <button onClick={() => syncGarmin(true)} disabled={garminBusy} title={garminStatus || `Sync steps, sleep and workouts from ${SOURCES[source].name}`} style={{
           display: "flex", alignItems: "center", gap: 6, background: T.card, border: "none", borderRadius: 999, padding: "0 12px", height: 32, marginTop: 6,
           fontSize: 12, color: T.muted, cursor: "pointer", fontFamily: "inherit", flexShrink: 0
         }}>
@@ -759,7 +792,7 @@ setEntries(prev => ({
                   <div style={{ fontSize: 13, fontWeight: 600 }}>{cardioName(a)}{a.distanceKm ? ` · ${a.distanceKm} km` : ""}</div>
                   <div style={{ fontSize: 11, color: T.muted }}>{[a.start, a.durationMin ? `${Math.round(a.durationMin)} min` : null, cardioPace(a), a.avgHR ? `${a.avgHR} bpm` : null].filter(Boolean).join(" · ")}</div>
                 </div>
-                <span style={{ fontSize: 10, fontWeight: 700, color: T.muted, letterSpacing: "0.06em" }}>GARMIN</span>
+                <span style={{ fontSize: 10, fontWeight: 700, color: T.muted, letterSpacing: "0.06em" }}>{a.source === "google" ? "GOOGLE" : "GARMIN"}</span>
               </div>
             ))}
             {(todayEntry.lifts || []).map((l, i) => (
@@ -794,6 +827,7 @@ setEntries(prev => ({
               );
             })}
           </div>
+          <button onClick={switchSource} disabled={garminBusy} style={{ ...linkBtn, color: T.muted, alignSelf: "center" }}>{source === "google" ? "Sync straight from Garmin instead" : "Sync from Google Health instead"}</button>
           <button onClick={exportCSV} style={{ ...linkBtn, color: T.muted, alignSelf: "center" }}>Export all data (CSV)</button>
         </div>
       )}
