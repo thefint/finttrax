@@ -795,6 +795,7 @@ setEntries(prev => ({
             })}
           </div>
           <button onClick={exportCSV} style={{ ...linkBtn, color: T.muted, alignSelf: "center" }}>Export all data (CSV)</button>
+          <a href="/privacy.html" style={{ ...linkBtn, color: T.muted, alignSelf: "center", textDecoration: "none" }}>Privacy policy</a>
         </div>
       )}
 
