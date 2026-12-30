@@ -459,6 +459,13 @@ export default function App() {
   async function send() {
     const text = input.trim();
     if (!text && !pendingImage) return;
+    let key = null;
+    try { key = localStorage.getItem(GARMIN_KEY_STORAGE); } catch {}
+    if (!key) {
+      key = (window.prompt("Enter your sync key to use the coach (the SYNC_KEY you set in Vercel):") || "").trim();
+      if (!key) return; // keep what was typed
+      try { localStorage.setItem(GARMIN_KEY_STORAGE, key); } catch {}
+    }
     const userMessageText = text || "📷 Screenshot";
     const newUserMsg = { role: "user", text: userMessageText, image: pendingImage?.previewUrl || null };
     const newMessages = [...messages, newUserMsg];
@@ -517,11 +524,19 @@ lifts format: [{"exercise":"Back squat","weight":122.5,"reps":6,"sets":3}]`;
 
       const res = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-sync-key": key },
         body: JSON.stringify({ system: systemPrompt, messages: apiMessages })
       });
 
       const data = await res.json();
+      if (res.status === 401 && data.error === "Wrong sync key.") {
+        try { localStorage.removeItem(GARMIN_KEY_STORAGE); } catch {}
+        setMessages(prev => [...prev, { role: "assistant", text: "That sync key is wrong. Send your message again and enter the right one." }]);
+        setInput(text);
+        setPendingImage(imageToSend);
+        setLoading(false);
+        return;
+      }
       const fullReply = data.content?.[0]?.text || "";
 
       if (!fullReply) {

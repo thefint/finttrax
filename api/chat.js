@@ -1,5 +1,15 @@
+// AI coach. POST {system, messages} with header x-sync-key: <SYNC_KEY>, so only you can use the Anthropic key.
+import { timingSafeEqual } from "node:crypto";
+
+function keyOk(given) {
+  const a = Buffer.from(String(given || "")), b = Buffer.from(process.env.SYNC_KEY || "");
+  return b.length > 0 && a.length === b.length && timingSafeEqual(a, b);
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).end();
+  if (!process.env.SYNC_KEY) return res.status(500).json({ error: "SYNC_KEY isn't set in Vercel." });
+  if (!keyOk(req.headers["x-sync-key"])) return res.status(401).json({ error: "Wrong sync key." });
 
   try {
     let body = req.body;
