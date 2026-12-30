@@ -581,7 +581,7 @@ setEntries(prev => ({
     Object.entries(entries).sort(([a],[b]) => a.localeCompare(b)).forEach(([key,e]) => {
       rows.push([key, e.weight??"", e.calories??"", e.protein??"", e.carbs??"", e.fat??"", e.steps??"", e.sleep??"", e.training??"", e.lifts ? e.lifts.map(l=>`${l.exercise} ${l.weight}kg x${l.reps}`).join("; ") : "", e.cardio ? e.cardio.map(cardioSummary).join("; ") : ""]);
     });
-    const csv = rows.map(r => r.map(c => `"${c}"`).join(",")).join("\n");
+    const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url;
