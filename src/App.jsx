@@ -9,7 +9,6 @@ const STAMPS_KEY = "fitness-log-stamps"; // when each day was last changed, for 
 const GARMIN_KEY_STORAGE = "garmin-sync-key"; // the SYNC_KEY; also used for cloud save
 const GARMIN_LAST_SYNC = "garmin-last-sync";
 const GARMIN_AUTO_SYNC_MS = 30 * 60 * 1000;
-const SHEETS_URL = "https://script.google.com/macros/s/AKfycbzCVLiS6ozrmMZS0kn_2o7l-C-osS7iWOZCb_rm1Xccv-JzHVIz6Zih2gx8KWsfQmX5mA/exec";
 const TARGETS = { calories: 2300, protein: 160, carbs: 245, fat: 75, steps: 10000, sleep: 7.5 };
 const DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -356,12 +355,14 @@ export default function App() {
       training: entry.training || "",
       lifts: entry.lifts ? entry.lifts.map(l => `${l.exercise} ${l.weight}kg x${l.reps}`).join("; ") : ""
     };
-    fetch(SHEETS_URL, {
+    let key = null;
+    try { key = localStorage.getItem(GARMIN_KEY_STORAGE); } catch {}
+    if (!key) return;
+    fetch("/api/sheets", {
       method: "POST",
-      mode: "no-cors",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-sync-key": key },
       body: JSON.stringify(payload)
-    }).catch(() => {});
+    }).then(r => { if (!r.ok) console.warn("Google Sheets copy failed:", r.status); }).catch(() => {});
   }
 
   const [garminStatus, setGarminStatus] = useState("");
