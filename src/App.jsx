@@ -9,7 +9,6 @@ const STAMPS_KEY = "fitness-log-stamps"; // when each day was last changed, for 
 const GARMIN_KEY_STORAGE = "garmin-sync-key"; // the SYNC_KEY; also used for cloud save
 const GARMIN_LAST_SYNC = "garmin-last-sync";
 const GARMIN_AUTO_SYNC_MS = 30 * 60 * 1000;
-const SHEETS_URL = "https://script.google.com/macros/s/AKfycbzCVLiS6ozrmMZS0kn_2o7l-C-osS7iWOZCb_rm1Xccv-JzHVIz6Zih2gx8KWsfQmX5mA/exec";
 const TARGETS = { calories: 2300, protein: 160, carbs: 245, fat: 75, steps: 10000, sleep: 7.5 };
 const DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -343,27 +342,6 @@ export default function App() {
     e.target.value = "";
   }
 
-  function syncToSheets(dateKey, entry) {
-    const payload = {
-      date: dateKey,
-      weight: entry.weight || "",
-      calories: entry.calories || "",
-      protein: entry.protein || "",
-      carbs: entry.carbs || "",
-      fat: entry.fat || "",
-      steps: entry.steps || "",
-      sleep: entry.sleep || "",
-      training: entry.training || "",
-      lifts: entry.lifts ? entry.lifts.map(l => `${l.exercise} ${l.weight}kg x${l.reps}`).join("; ") : ""
-    };
-    fetch(SHEETS_URL, {
-      method: "POST",
-      mode: "no-cors",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    }).catch(() => {});
-  }
-
   const [garminStatus, setGarminStatus] = useState("");
   const [garminBusy, setGarminBusy] = useState(false);
 
@@ -398,7 +376,6 @@ export default function App() {
           const fromGarmin = Object.fromEntries(Object.entries(d || {}).filter(([, v]) => v != null));
           if (!Object.keys(fromGarmin).length) continue;
           updated[dateKey] = { ...(prev[dateKey] || {}), ...fromGarmin };
-          syncToSheets(dateKey, updated[dateKey]);
         }
         // Garmin is the source of truth for workouts in the synced range: replace each day's list
         if (data.activitiesFrom && data.activitiesTo) {
@@ -434,7 +411,6 @@ export default function App() {
     setEntries(prev => {
       const day = prev[dateKey] || {};
       const updated = { ...prev, [dateKey]: { ...day, lifts: [...(day.lifts || []), lift] } };
-      syncToSheets(dateKey, updated[dateKey]);
       return updated;
     });
   }
@@ -443,7 +419,6 @@ export default function App() {
     setEntries(prev => {
       const day = prev[dateKey] || {};
       const updated = { ...prev, [dateKey]: { ...day, lifts: (day.lifts || []).filter((_, i) => i !== index) } };
-      syncToSheets(dateKey, updated[dateKey]);
       return updated;
     });
   }
@@ -451,7 +426,6 @@ export default function App() {
   function handleEditSave(dateKey, cleaned) {
     setEntries(prev => {
       const updated = { ...prev, [dateKey]: { ...(prev[dateKey] || {}), ...cleaned } };
-      syncToSheets(dateKey, updated[dateKey]);
       return updated;
     });
   }
@@ -562,7 +536,6 @@ lifts format: [{"exercise":"Back squat","weight":122.5,"reps":6,"sets":3}]`;
                 merged.lifts = [...existing, ...cleaned.lifts.filter(l => l?.exercise && !existing.some(x => same(x, l)))];
               }
               const updated = { ...prev, [key]: merged };
-              syncToSheets(key, updated[key]);
               return updated;
             });
           }
